@@ -1,0 +1,9 @@
+data/derived/
+figures/*.png
+figures/*.pdf
+!figures/.gitkeep
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.DS_Store
