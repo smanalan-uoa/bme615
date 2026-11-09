@@ -13,7 +13,7 @@ S. Manalang, Q. Alsharif
 - `data/raw/`     : inputs (gitignored, not ours to redistribute)
 - `data/derived/` : intermediates, regenerable (gitignored)
 - `results/`      : final tables and figures cited in the report (committed)
-- `src/`          : Python: ViennaRNA, DinoKnot, merging, pipeline (SM)
+- `src/`          : Python: ViennaRNA, DinoKnot, pipeline (SM)
 - `R/`            : R: MIT / CFD / CCTop scoring, guide generation (QA)
 - `tests/`        : pytest
 
