@@ -1,9 +1,14 @@
-data/derived/
-figures/*.png
-figures/*.pdf
-!figures/.gitkeep
+# Data — inputs and intermediates are not committed
+data/raw/*
+!data/raw/.gitkeep
+data/derived/*
+!data/derived/.gitkeep
+
+# Python
 __pycache__/
 *.pyc
 .venv/
 .ipynb_checkpoints/
+
+# OS
 .DS_Store

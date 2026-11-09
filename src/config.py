@@ -1,6 +1,12 @@
 """============================================================
-This file is just meant to hold things like paths and constants.
-Change them here and nowhere else, as needed.
+Project paths and constants
+------------------------------------------------------------
+What  : Single source of paths and constants (SpCas9 scaffold,
+        spacer length, and the position convention).
+Input : none
+Output: none (importable constants)
+------------------------------------------------------------
+SM
 ============================================================"""
 from pathlib import Path
 
@@ -9,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Raw data directory
 RAW = ROOT / "data" / "raw"
+RAW.mkdir(parents=True, exist_ok=True)
 
 # Derived data directory
 DERIVED = ROOT / "data" / "derived"
