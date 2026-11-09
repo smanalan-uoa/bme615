@@ -26,9 +26,9 @@ source .venv/bin/activate       # Linux / macOS
 pip install -r requirements.txt
 ```
 
-### DinoKnot (optional, Linux/WSL only)
+### DinoKnot (Linux or WSL)
 
-Not on PyPI — build from source, then point the code at it:
+Build from source, then tell the code where it is:
 
 ```bash
 git clone https://github.com/HosnaJabbari/DinoKnot.git
@@ -36,9 +36,9 @@ cd DinoKnot && cmake -H. -Bbuild && cmake --build build
 export DINOKNOT_DIR=$PWD
 ```
 
-Without this, `src.dinoknot` raises and its tests skip. Everything else works.
+Skip this if you don't need DinoKnot — everything else runs without it.
 
-### R (QA's scripts only)
+### R (for the scripts in `R/`)
 
 ```r
 install.packages("BiocManager")
