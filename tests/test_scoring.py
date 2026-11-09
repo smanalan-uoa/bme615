@@ -1,7 +1,7 @@
 """============================================================
 Property tests for the mismatch scoring methods
 ------------------------------------------------------------
-What  : Defines the expected behaviour of MIT, CFD and CCTop.
+What  : Defines the expected behaviour of MIT, CFD, and CCTop.
         Skips until src/scoring.py implements them.
 Run   : pytest tests/test_scoring.py -v
 ------------------------------------------------------------

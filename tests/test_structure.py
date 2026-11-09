@@ -51,15 +51,15 @@ def test_structure_has_one_character_per_base():
     folded = fold_sgrna(SPACER)
     assert len(folded["structure"]) == len(full_sgrna(SPACER))
 
-# Is the dot-bracket valid? (needs a matching close bracket for every open bracket)
+# Is the dot-bracket valid?
 def test_brackets_are_balanced():
-    """Every ( must have a matching ) or the dot-bracket is invalid."""
+    # Every ( must have a matching ) or the dot-bracket is invalid.
     structure = fold_sgrna(SPACER)["structure"]
     assert structure.count("(") == structure.count(")")
 
 # Does the molecule fold into a structure with negative free energy? (+ MFE is non-sense)
 def test_folding_releases_energy():
-    """A 96-nt RNA always finds some favourable structure."""
+    # A 96-nt RNA always finds some favourable structure.
     assert fold_sgrna(SPACER)["mfe"] < 0
 
 '''------------------------------------------------------------
