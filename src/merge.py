@@ -10,9 +10,10 @@ SM
 ============================================================"""
 import pandas as pd
 from .structure import fold_sgrna, spacer_accessibility
-from .config import RAW, DERIVED
 
-'''Add ViennaRNA structure features to the guide table.'''
+'''------------------------------------------------------------
+Add ViennaRNA structure features to the guide table
+------------------------------------------------------------'''
 def add_structure(guides: pd.DataFrame) -> pd.DataFrame:
 
     # Extract unique guides to avoid redundant folding calculations
@@ -37,15 +38,3 @@ def add_structure(guides: pd.DataFrame) -> pd.DataFrame:
 
     # Return the merged DataFrame containing both the original guide information and the computed structure features
     return merged
-
-'''Run as a script: python -m src.merge'''
-if __name__ == "__main__":
-
-    guides = pd.read_csv(RAW / "guide_comparison.csv")
-    print(f"[merge] loaded {len(guides)} rows, {guides['Guide'].nunique()} unique guides")
-
-    merged = add_structure(guides)
-
-    out = DERIVED / "guides_with_structure.csv"
-    merged.to_csv(out, index=False)
-    print(f"[merge] wrote {out}")

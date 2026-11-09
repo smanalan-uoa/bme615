@@ -24,7 +24,7 @@ DERIVED.mkdir(parents=True, exist_ok=True)
 '''------------------------------------------------------------
 The sgRNA is one RNA molecule with two functional halves:
 
-5'-[ 20 nt spacer ]--[ ~76 nt scaffold ]-3'
+5'-[ 20-nt spacer ]--[ ~76-nt scaffold ]-3'
 
 Spacer: The first 20 bases, the targeting half.
 - Design a different one for every target.
@@ -37,6 +37,8 @@ Scaffold: The remaining ~76 bases, the structural half.
 - Folds into the hairpins Cas9 recognizes and binds to.
 - Carries no targeting information and never touches the target DNA.
 - Derived from bacterial tracrRNA; referenced from Hsu et al.
+
+spacer (20-nt target-specific) + scaffold (Cas-binding constant region)
 -------------------------------------------------------------'''
 
 # The spacer is 20-nt long

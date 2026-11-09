@@ -8,6 +8,7 @@ data/derived/*
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
 .ipynb_checkpoints/
 
 # OS

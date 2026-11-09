@@ -3,6 +3,7 @@ ViennaRNA structure features
 ------------------------------------------------------------
 What  : Folds the full sgRNA (spacer + scaffold) and measures
         how stably it folds and whether the spacer is free.
+        ViennaRNA is ALLELE-INDEPENDENT.
 Input : 20-nt spacer sequence (DNA or RNA alphabet)
 Output: mfe_sgrna (kcal/mol), spacer_unpaired (0-1)
 ------------------------------------------------------------
@@ -11,13 +12,13 @@ SM
 import RNA
 from .config import SCAFFOLD, SPACER_LEN
 
-'''Sequence builder'''
-def full_sgrna(spacer: str, debug: bool = False) -> str:
+'''------------------------------------------------------------
+Sequence builder
+------------------------------------------------------------'''
+def full_sgrna(spacer: str, debug: bool=False) -> str:
 
-    # Normalize the case so any input is treated as uppercase
-    spacer_upper = spacer.upper()
-    # Replace T with U to convert DNA to RNA
-    spacer_rna = spacer_upper.replace("T", "U")
+    # Normalize the case so any input is treated as uppercase and convert to RNA
+    spacer_rna = spacer.upper().replace("T", "U")
     # Append the scaffold to the spacer
     sgrna = spacer_rna + SCAFFOLD
 
@@ -32,8 +33,10 @@ def full_sgrna(spacer: str, debug: bool = False) -> str:
     # Return the full sgRNA sequence
     return sgrna
 
-'''MFE and folded structure'''
-def fold_sgrna(spacer: str, debug: bool = False) -> dict:
+'''------------------------------------------------------------
+MFE and folded structure
+------------------------------------------------------------'''
+def fold_sgrna(spacer: str, debug: bool=False) -> dict:
 
     # Get the full sgRNA sequence
     seq = full_sgrna(spacer)
@@ -54,8 +57,10 @@ def fold_sgrna(spacer: str, debug: bool = False) -> dict:
     # Return the structure and MFE as a dictionary
     return {"structure": structure, "mfe": float(mfe)}
 
-'''Spacer accessibility (mean prob that each spacer base is unpaired)'''
-def spacer_accessibility(spacer: str, debug: bool = False) -> float:
+'''------------------------------------------------------------
+Spacer accessibility (mean prob that each spacer base is unpaired)
+------------------------------------------------------------'''
+def spacer_accessibility(spacer: str, debug: bool=False) -> float:
 
     # Get the full sgRNA sequence
     seq = full_sgrna(spacer)
@@ -97,14 +102,3 @@ def spacer_accessibility(spacer: str, debug: bool = False) -> float:
 
     # Return the mean accessibility of the spacer region
     return mean_accessibility
-
-'''Smoke test: python -m src.structure'''
-if __name__ == "__main__":
-
-    test = "GGAGATCTCTGAAGTGAATC"
-
-    full_sgrna(test, debug=True)
-    print()
-    fold_sgrna(test, debug=True)
-    print()
-    print(f"mean accessibility: {spacer_accessibility(test, debug=True):.4f}")
