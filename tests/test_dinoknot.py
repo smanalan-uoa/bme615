@@ -8,10 +8,10 @@ Run   : pytest tests/test_dinoknot.py -v
 SM
 ============================================================"""
 import pytest
-from src.dinoknot import DINOKNOT_BIN, duplex_energy, allele_discrimination
+from src.dinoknot import is_available, duplex_energy, allele_discrimination
 
 # Skip the whole file rather than fail when DinoKnot isn't built
-pytestmark = pytest.mark.skipif(not DINOKNOT_BIN.exists(), reason="DinoKnot not built; set DINOKNOT_DIR")
+pytestmark = pytest.mark.skipif(not is_available(), reason="DinoKnot not built.")
 
 # Complement dictionary for DNA bases
 COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}

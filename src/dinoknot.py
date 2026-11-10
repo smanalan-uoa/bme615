@@ -10,22 +10,44 @@ Output: dg_wt, dg_var, ddg  (kcal/mol; ddg = Var - WT)
 SM
 ============================================================"""
 
-# Note: DinoKnot is implemented in C/C++. It is a CLI with no Python interface. 
-# Python isn't calling it; it is running it as a subprocess (executable, not a library).
+'''------------------------------------------------------------
+Note: DinoKnot is implemented in C/C++ as a command-line (CLI) application, 
+compiled for Linux, not a Python library. On Windows, Python uses a subprocess
+to launch the DinoKnot executable through Windows Subsystem for Linux (WSL). 
+WSL provides the Linux environment required to run DinoKnot, while Python 
+handles execution and captures its output.
+-------------------------------------------------------------'''
 
 import os                   # read env variables
+import platform             # detect Windows, to decide how to reach the binary
 import re                   # regular expressions, to pull numbers out of text
 import subprocess           # run DinoKnot as an external command-line program
-from pathlib import Path
 from .structure import full_sgrna
 
-# Machine-specific (comes from environment variable DINOKNOT_DIR)
-DINOKNOT_DIR = Path(os.environ.get("DINOKNOT_DIR", Path.home() / "DinoKnot"))
-DINOKNOT_BIN = DINOKNOT_DIR / "build" / "DinoKnot"
+# A Linux path, not a Windows one: DinoKnot lives inside WSL
+DINOKNOT_DIR = os.environ.get("DINOKNOT_DIR", "~/DinoKnot")
 
-# Matches an energy printed in parentheses, e.g. "(-23.59)"
-ENERGY_IN_PARENS = re.compile(r"\(\s*(-?\d+\.?\d*)\s*\)")
+# True when the project's Python is on Windows and the binary is not
+ON_WINDOWS = platform.system() == "Windows"
 
+# Check if the DinoKnot binary is available and executable
+def is_available() -> bool:
+
+    # test -x checks whether a path exists and is executable
+    if ON_WINDOWS:
+        # On Windows, check the executable inside WSL
+        probe = ["wsl", "bash", "-lc", f"test -x {DINOKNOT_DIR}/build/DinoKnot"]
+    else:
+        # On Linux, check the executable directly in the filesystem
+        probe = ["test", "-x", os.path.expanduser(f"{DINOKNOT_DIR}/build/DinoKnot")]
+
+    try:
+        # Exit code 0 means the check passed; anything else means it failed
+        return subprocess.run(probe, capture_output=True).returncode == 0
+    except FileNotFoundError:
+        # The wsl command itself does not exist
+        return False
+    
 '''------------------------------------------------------------
 Why full_sgrna is needed but only the protospacer in DNA? 
 Because of what each one is doing when Cas9 is working.
@@ -44,6 +66,11 @@ So the flanks can't reach out and pair with the guide (they're already occupied)
 Minimum interaction free energy of a gRNA-target duplex:
 one guide against one target
 ------------------------------------------------------------'''
+# Guards the shell string built for WSL
+VALID_SEQUENCE = re.compile(r"^[ACGTU]+$")
+# Extracts energy value from parentheses in DinoKnot output
+ENERGY_IN_PARENS = re.compile(r"\(\s*(-?\d+\.?\d*)\s*\)")
+
 def duplex_energy(grna: str, target_dna: str, use_scaffold: bool=True, debug: bool=False) -> float:
 
     # Determine the guide RNA sequence
@@ -57,11 +84,26 @@ def duplex_energy(grna: str, target_dna: str, use_scaffold: bool=True, debug: bo
     # Normalize the bare 20-nt protospacer
     target_dna = target_dna.upper()
 
-    # Build the command to run DinoKnot (same as in terminal)
-    command = [str(DINOKNOT_BIN),   # path to compiled DinoKnot executable
+    # Validate sequences; only ACGTU are allowed
+    for sequence in (guide_rna, target_dna):
+        if not VALID_SEQUENCE.match(sequence):
+            raise ValueError(f"Not a nucleotide sequence: {sequence!r}")
+
+    # Build the command to run DinoKnot with the given sequences and options
+    dinoknot = ["./build/DinoKnot", # path to compiled DinoKnot executable
                "--s1", guide_rna,   # seq1: guide RNA sequence
                "--s2", target_dna,  # seq2: target DNA sequence 
                "--t2", "1"]         # seq2 type: RNA=omitted, DNA=1, PMO=2
+
+    # DinoKnot loads simfold/params/ relative to the current directory
+    if ON_WINDOWS:
+        # The binary is in WSL, so hand the whole command line to a shell there
+        command = ["wsl", "bash", "-lc", f"cd {DINOKNOT_DIR} && {' '.join(dinoknot)}"]
+        working_dir = None
+    else:
+        # Already on Linux; run it directly, from that folder
+        command = dinoknot
+        working_dir = os.path.expanduser(DINOKNOT_DIR)
 
     # Debugger
     if debug:
@@ -72,8 +114,9 @@ def duplex_energy(grna: str, target_dna: str, use_scaffold: bool=True, debug: bo
         print(f"[dino] command: {' '.join(command)}")
 
     # Run DinoKnot as a subprocess
-    # cwd: DinoKnot loads simfold/params/ relative to the current directory
-    run = subprocess.run(command, cwd=DINOKNOT_DIR, capture_output=True, text=True)
+    # cwd: on Windows this is None, since the cd happens inside WSL;
+    # on Linux it is DinoKnot's own folder, where simfold/params/ sits
+    run = subprocess.run(command, cwd=working_dir, capture_output=True, text=True)
 
     # Debugger
     if debug:        
@@ -88,9 +131,8 @@ def duplex_energy(grna: str, target_dna: str, use_scaffold: bool=True, debug: bo
     # Everything DinoKnot prints to stdout, as one string
     output = run.stdout
 
-    # Extract all energy values from the output
+    # Extract all energy values from the output and convert them to floats
     energy_strings = ENERGY_IN_PARENS.findall(output)
-    # Convert the extracted strings to numbers
     energies = [float(e) for e in energy_strings]
 
     # Error handling

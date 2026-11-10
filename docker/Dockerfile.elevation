@@ -1,0 +1,59 @@
+# ============================================================
+# Elevation runtime environment
+# ------------------------------------------------------------
+# What  : Python 2.7 container for Elevation (Listgarten 2018).
+#         The reference implementation is archived and runs only
+#         on Python 2.7 with 2016-era library versions, which
+#         cannot coexist with the project venv (Python 3.15,
+#         numpy 2.x, pandas 3.x). All the scientific packages
+#         have prebuilt cp27 wheels, so almost nothing compiles.
+# Input : python:2.7-slim base image
+# Output: a Docker image tagged "elevation"
+# Build : docker build -t elevation -f docker/Dockerfile.elevation docker/
+# Run   : docker run -it --rm -v ~/Elevation:/elevation elevation bash
+# ------------------------------------------------------------
+# SM
+# ============================================================
+FROM python:2.7-slim
+
+# python:2.7-slim is built on Debian Buster, which reached end of life
+# and was moved to archive.debian.org, so the normal mirrors now 404.
+# Point apt at the archive and stop it rejecting the expired Release files, 
+# which are past their Valid-Until date by design.
+RUN printf '%s\n' \
+      'deb http://archive.debian.org/debian buster main' \
+      'deb http://archive.debian.org/debian-security buster/updates main' \
+      > /etc/apt/sources.list \
+ && printf 'Acquire::Check-Valid-Until "false";\n' \
+      > /etc/apt/apt.conf.d/99no-check-valid-until \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends git build-essential \
+ && rm -rf /var/lib/apt/lists/*
+
+# Azimuth requires biopython unpinned, and 1.77+ dropped Python 2 support.
+# 1.76 is the last py2-compatible release. No cp27mu x86_64 wheel exists,
+# so it compiles from source (~2 min, needs build-essential).
+RUN pip install --no-cache-dir biopython==1.76
+
+# Azimuth; it pulls its own dependency versions
+RUN pip install --no-cache-dir git+https://github.com/MicrosoftResearch/Azimuth.git
+
+# Then overwrite with the versions Elevation needs (README step 4)
+RUN pip install --no-cache-dir \
+        numpy==1.16.6 \
+        scipy==1.2.3 \
+        pandas==0.19.1 \
+        scikit-learn==0.18.1 \
+        matplotlib==2.2.5 \
+        statsmodels==0.10.2 \
+        joblib==0.14.1 \
+        mock==2.0.0 \
+        xlrd==1.2.0 \
+        multiprocess requests nose
+
+# matplotlib defaults to the TkAgg backend, which needs GUI libraries
+# absent from the slim image. Azimuth imports matplotlib.pylab at load time, 
+# so force the non-interactive file backend.
+ENV MPLBACKEND=Agg
+
+WORKDIR /elevation
