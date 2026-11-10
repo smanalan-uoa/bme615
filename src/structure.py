@@ -9,6 +9,7 @@ Output: mfe_sgrna (kcal/mol), spacer_unpaired (0-1)
 ------------------------------------------------------------
 SM
 ============================================================"""
+import pandas as pd
 import RNA
 from .config import SCAFFOLD, SPACER_LEN
 
@@ -102,3 +103,42 @@ def spacer_accessibility(spacer: str, debug: bool=False) -> float:
 
     # Return the mean accessibility of the spacer region
     return mean_accessibility
+
+'''------------------------------------------------------------
+Add ViennaRNA structure features to a guide table
+(allele-independent, so one fold per unique guide)
+------------------------------------------------------------'''
+def add_structure(guides: pd.DataFrame) -> pd.DataFrame:
+
+    # Extract unique guides to avoid redundant folding calculations
+    unique = guides["Guide"].dropna().unique()
+    print(f"[struct] folding {len(unique)} unique guides...")
+
+    # Prepare a list to store the computed structure information for each guide
+    rows = []
+    step = max(1, len(unique) // 20)
+
+    # Iterate over each unique guide and compute its structure information
+    for i, guide in enumerate(unique, 1):
+        try:
+            # Compute the structure information for the current guide
+            rows.append({"Guide": guide,
+                         "mfe_sgrna": fold_sgrna(guide)["mfe"],
+                         "spacer_unpaired": spacer_accessibility(guide)})
+            
+        except Exception as err:
+            # Bad sequence; record it, don't stop the run
+            rows.append({"Guide": guide,
+                         "mfe_sgrna": float("nan"),
+                         "spacer_unpaired": float("nan")})
+            print(f"[struct]   {guide} failed: {err}")
+
+        # Print progress every n rows
+        if i % step == 0:
+            print(f"[struct]   {i}/{len(unique)}")
+
+    # Merge the computed structure information with the original guide data
+    merged = guides.merge(pd.DataFrame(rows), on="Guide", how="left")
+
+    # Return the merged DataFrame containing both the original guide information and the computed structure features
+    return merged

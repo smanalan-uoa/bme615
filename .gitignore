@@ -13,3 +13,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Word sources stay local; the PDFs are what get shared
+docs/*.docx

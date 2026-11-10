@@ -17,7 +17,7 @@ to launch the DinoKnot executable through Windows Subsystem for Linux (WSL).
 WSL provides the Linux environment required to run DinoKnot, while Python 
 handles execution and captures its output.
 -------------------------------------------------------------'''
-
+import pandas as pd
 import os                   # read env variables
 import platform             # detect Windows, to decide how to reach the binary
 import re                   # regular expressions, to pull numbers out of text
@@ -161,3 +161,36 @@ def allele_discrimination(grna: str, wt_target: str, var_target: str, debug: boo
 
     # Return the raw energies and the difference (ddg)
     return {"dg_wt": dg_wt, "dg_var": dg_var, "ddg": ddg}
+
+'''------------------------------------------------------------
+Add DinoKnot allele discrimination to a guide table
+(allele-dependent, so two folds per row)
+------------------------------------------------------------'''
+def add_dinoknot(guides: pd.DataFrame) -> pd.DataFrame:
+
+    # Print a message indicating the start of DinoKnot processing
+    print(f"[dino] DinoKnot on {len(guides)} rows...")
+
+    # Initialize a list to store the results for each row
+    rows = []
+    step = max(1, len(guides) // 20)
+
+    # Iterate over each row and apply allele discrimination
+    for i, row in enumerate(guides.itertuples(), 1):
+        try:
+            # Apply allele discrimination to the current row
+            rows.append(allele_discrimination(row.Guide, row.Ref_Target, row.Alt_Target))
+
+        except Exception as err:
+            # Bad sequence; record it, don't stop the run
+            rows.append({"dg_wt": float("nan"),
+                         "dg_var": float("nan"),
+                         "ddg": float("nan")})
+            print(f"[dino]   row {i} failed: {str(err).splitlines()[0]}")
+
+        # Print progress every n rows
+        if i % step == 0:
+            print(f"[dino]   {i}/{len(guides)}")
+
+    # Return the guides with the DinoKnot results appended
+    return pd.concat([guides.reset_index(drop=True), pd.DataFrame(rows)], axis=1)

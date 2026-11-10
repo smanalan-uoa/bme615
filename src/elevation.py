@@ -1,0 +1,57 @@
+"""============================================================
+Elevation scores
+------------------------------------------------------------
+What  : Joins the scores produced by the Elevation container onto
+        the guide table. Runs the container first if its output
+        is missing, since that step is slow and Docker-dependent.
+Input : data/derived/elevation_scores.csv
+Output: elevation, mit_elev, and cctop_elev columns
+Needs : Docker running; see docs/Elevation_Setup_Guide.docx
+------------------------------------------------------------
+SM
+============================================================"""
+import pandas as pd
+import subprocess
+from .config import ROOT, DERIVED
+
+# Where the container writes its results, and what runs it
+SCORES = DERIVED / "elevation_scores.csv"
+RUN_SCRIPT = ROOT / "docker" / "run_elevation.sh"
+
+# The three columns Elevation adds
+SCORE_COLUMNS = ["elevation", "mit_elev", "cctop_elev"]
+
+# The columns that identify a row. Guide alone is not enough, since one
+# guide can appear against several targets, which would multiply rows
+KEY_COLUMNS = ["Guide", "Ref_Target", "Ref_PAM"]
+
+'''------------------------------------------------------------
+Run the Elevation container
+(slow, so only called when its output is missing)
+------------------------------------------------------------'''
+def run_container() -> None:
+
+    print("[elev] running the Elevation container (a few minutes)...")
+    subprocess.run(["bash", str(RUN_SCRIPT)], check=True)
+
+'''------------------------------------------------------------
+Join Elevation's scores onto the guide table
+------------------------------------------------------------'''
+def add_elevation(guides: pd.DataFrame, auto_run: bool = True) -> pd.DataFrame:
+
+    # The container writes a copy of its input CSV plus three columns
+    if not SCORES.exists():
+        # auto_run = False skips the slow step while iterating on the rest
+        if not auto_run:
+            print(f"[elev] {SCORES.name} not found. Run bash docker/run_elevation.sh")
+            return guides
+        run_container()
+
+    scored = pd.read_csv(SCORES)
+
+    # Take only the key and the new columns, so the columns both tables
+    # share are not duplicated by the merge
+    scores = scored[KEY_COLUMNS + SCORE_COLUMNS]
+
+    print(f"[elev] joining {len(scores)} scored rows")
+    return guides.merge(scores, on=KEY_COLUMNS, how="left")
