@@ -1,9 +1,3 @@
-# Data — inputs and intermediates are not committed
-data/raw/*
-!data/raw/.gitkeep
-data/derived/*
-!data/derived/.gitkeep
-
 # Python
 __pycache__/
 *.pyc

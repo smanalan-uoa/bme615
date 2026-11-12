@@ -5,7 +5,7 @@
 #         four variants, scores each against the variant and the
 #         reference allele, and ranks by the difference.
 # Input : 200-bp reference windows, hg19 (inline; see coordinates)
-# Output: results/guide_comparison.csv
+# Output: data/derived/guide_comparison.csv
 # ------------------------------------------------------------
 # # ALLELE-SPECIFIC CRISPR GUIDE ANALYSIS
 # Four variants | UCSC hg19 | SpCas9 NGG
@@ -295,8 +295,7 @@ print(guides[guides$PAM_Selective,
 
 # STEP 10. EXPORT THE COMPLETE RESULTS TO ONE CSV
 
-folder <- file.path(path.expand("~"),
-                    "Downloads","CRISPR_4variants") # Defines the output folder inside the user's Downloads directory.
+folder <- "data/derived" # Output folder inside the repository; run this script from the repo root.
 
 dir.create(folder,recursive=TRUE,showWarnings=FALSE) # Creates the output folder if it does not already exist.
 
@@ -305,6 +304,6 @@ write.csv(guides,
           row.names=FALSE) # Saves all guide sequences, PAMs, mismatch details, scores, score differences, and rankings in one CSV.
 
 cat("\nSaved:",file.path(folder,"guide_comparison.csv"),"\n") # Prints the complete path to the saved CSV file.
-if(.Platform$OS.type=="windows") shell.exec(folder) # Opens the output folder in Windows File Explorer.
+if(.Platform$OS.type=="windows") shell.exec(normalizePath(folder)) # Opens the output folder in Windows File Explorer.
 
 # ============================================================

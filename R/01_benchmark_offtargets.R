@@ -5,21 +5,21 @@
 #         compares the three methods by ROC AUC, stratified by
 #         mismatch number, position, and identity.
 # Input : data/raw/original_crispor_guide_mapping.csv
-# Output: results/AUC_comparison.csv, mismatch_number.csv,
+# Output: data/derived/AUC_comparison.csv, mismatch_number.csv,
 #         mismatch_position.csv, mismatch_identity.csv,
 #         paired_scores.csv, AUC_comparison.pdf
 # ------------------------------------------------------------
 # rm(list = ls())
 
 
-install.packages("BiocManager")
-BiocManager::install("crisprScore", ask=FALSE, update=FALSE)
+if (!requireNamespace("BiocManager", quietly=TRUE)) install.packages("BiocManager")
+if (!requireNamespace("crisprScore", quietly=TRUE)) BiocManager::install("crisprScore", ask=FALSE, update=FALSE)
 library(crisprScore)
 # CRISPR OFF-TARGET BENCHMARK: MIT, CFD, AND CCTop
 # References: Hsu (2013), Doench (2016), Stemmer (2015), Haeussler (2016).
 
 # 1. LOAD EXPERIMENTAL DATA
-d <- read.csv("C:/Users/qaisa/Downloads/original_crispor_guide_mapping.csv") # Guide RNA sequences, off-target DNA sequences, and experimental validation results (1 = cutting detected, 0 = not confirmed).
+d <- read.csv("data/raw/original_crispor_guide_mapping.csv") # Guide RNA sequences, off-target DNA sequences, and experimental validation results (1 = cutting detected, 0 = not confirmed).
 x <- unique(d[d$guides_for_target == 1, c("otSeq", "guideSeq", "wasValidated")])# Keep only sites with one documented guide and remove duplicates.
 
 # 2. DEFINE AND CALCULATE OFF-TARGET SCORES 
@@ -151,15 +151,15 @@ print(by_identity)
 
 # 6. SAVE RESULTS -----------------------------------------------
 
-dir.create("CRISPR_3models", showWarnings=FALSE)
+dir.create("data/derived", recursive=TRUE, showWarnings=FALSE)
 
-write.csv(comparison, "CRISPR_3models/AUC_comparison.csv", row.names=FALSE)
-write.csv(by_count, "CRISPR_3models/mismatch_number.csv", row.names=FALSE)
-write.csv(by_position, "CRISPR_3models/mismatch_position.csv", row.names=FALSE)
-write.csv(by_identity, "CRISPR_3models/mismatch_identity.csv", row.names=FALSE)
-write.csv(x, "CRISPR_3models/paired_scores.csv", row.names=FALSE)
+write.csv(comparison, "data/derived/AUC_comparison.csv", row.names=FALSE)
+write.csv(by_count, "data/derived/mismatch_number.csv", row.names=FALSE)
+write.csv(by_position, "data/derived/mismatch_position.csv", row.names=FALSE)
+write.csv(by_identity, "data/derived/mismatch_identity.csv", row.names=FALSE)
+write.csv(x, "data/derived/paired_scores.csv", row.names=FALSE)
 
-pdf("CRISPR_3models/AUC_comparison.pdf", width=6, height=5)
+pdf("data/derived/AUC_comparison.pdf", width=6, height=5)
 
 b <- barplot(comparison$AUC, names.arg=models, ylim=c(0,1),
              ylab="ROC AUC", main="Off-target discrimination")
@@ -169,5 +169,5 @@ abline(h=0.5, lty=2)
 
 dev.off()
 
-shell.exec(normalizePath("CRISPR_3models"))
+if (.Platform$OS.type == "windows") shell.exec(normalizePath("data/derived"))
 # ============================================================

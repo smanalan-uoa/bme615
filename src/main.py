@@ -1,17 +1,16 @@
 """============================================================
 Pipeline entry point
 ------------------------------------------------------------
-What  : Runs the whole analysis end to end. Each step is a
-        function; main() calls them in order.
-Input : data/raw/guide_comparison.csv  (from R/02_generate_guides.R)
+What  : Runs the whole analysis end to end. Each step is a function; 
+        main() calls them in order.
+Input : data/derived/guide_comparison.csv (from R/02_generate_guides.R)
 Output: data/derived/guides_full.csv
 Run   : python -m src.main
 ------------------------------------------------------------
 SM
 ============================================================"""
 import pandas as pd
-from . import scoring
-from .config import RAW, DERIVED
+from .config import DERIVED
 from .structure import add_structure
 from .dinoknot import add_dinoknot
 from .elevation import add_elevation
@@ -23,7 +22,7 @@ Load the candidate guides
 def load_guides() -> pd.DataFrame:
 
     # Read the raw guide comparison CSV
-    path = RAW / "guide_comparison.csv"
+    path = DERIVED / "guide_comparison.csv"
     guides = pd.read_csv(path)
 
     # Print a summary of the loaded guides
@@ -33,52 +32,46 @@ def load_guides() -> pd.DataFrame:
     # Return the loaded guides
     return guides
 
-
 '''------------------------------------------------------------
-Cross-check the Python scoring port against R
+Cross-check the R scoring against Elevation
 (reproducibility)
 ------------------------------------------------------------'''
+
+'''------------------------------------------------------------
+R and Elevation implement the same published formulas independently,
+so the two should agree. MIT is reported 0-100 by R and 0-1 by Elevation, 
+hence the scale factor. CFD has no Elevation counterpart here 
+(STable 19 is missing from the archive), so it is checked against
+Doench's table in tests/test_scoring_reference.py instead.
+------------------------------------------------------------'''
+CROSS_CHECKS = [
+    ("MIT",   "MIT_Ref",   "mit_elev",   100.0),
+    ("CCTop", "CCTop_Ref", "cctop_elev",   1.0),
+]
+
 def check_scoring(guides: pd.DataFrame, tolerance: float = 1e-6) -> None:
 
-    # Skip the check if scoring.py is not implemented
-    SCORERS = ("mismatch_positions", "mit", "cctop", "cfd")
-    if not all(hasattr(scoring, s) for s in SCORERS):
-        print("[main] scoring.py not implemented. Skipping cross-check.")
-        return
+    print("[main] cross-checking R scoring against Elevation:")
 
-    # Initialize the worst-case difference for each scoring method
-    worst = {"MIT": 0.0, "CFD": 0.0, "CCTop": 0.0}
-    compared = 0
+    # Iterate over each scoring method to perform the cross-checks
+    for method, r_column, elev_column, scale in CROSS_CHECKS:
 
-    # Iterate over each guide and compare Python scoring to R reference scores
-    for row in guides.itertuples():
-
-        # PAM-selective guides have no reference score to compare against
-        if pd.isna(row.MIT_Ref):
+        # The Elevation columns are absent when the container has not run
+        if elev_column not in guides.columns:
+            print(f"[main]   {method:6} skipped, {elev_column} not in table")
             continue
 
-        # Compute the mismatch positions for the current guide and reference target
-        positions = scoring.mismatch_positions(row.Guide, row.Ref_Target)
+        # Compare only rows where both implementations produced a score
+        pair = guides[[r_column, elev_column]].dropna()
+        if pair.empty:
+            print(f"[main]   {method:6} skipped, no rows scored by both")
+            continue
 
-        # Update the worst-case difference for the MIT score
-        worst["MIT"] = max(worst["MIT"], abs(scoring.mit(positions) - row.MIT_Ref))
-        # Update the worst-case difference for the CFD score
-        worst["CFD"] = max(worst["CFD"], abs(scoring.cfd(row.Guide, row.Ref_Target, row.Ref_PAM) - row.CFD_Ref))
-        # Update the worst-case difference for the CCTop score
-        worst["CCTop"] = max(worst["CCTop"], abs(scoring.cctop(positions) - row.CCTop_Ref))
-
-        # Increment the count of compared rows
-        compared += 1
-
-    # Report the results of the cross-check
-    print(f"[main] Python vs R scoring, {compared}/{len(guides)} rows compared:")
-
-    # Print the worst-case difference for each scoring method
-    for method, diff in worst.items():
-        # Determine the status based on whether the difference is within the tolerance
+        # Worst disagreement between the two implementations
+        diff = (pair[r_column] - pair[elev_column] * scale).abs().max()
         status = "OK" if diff < tolerance else "MISMATCH"
-        # Print the status for the current scoring method
-        print(f"[main]   {method:6} max difference {diff:.2e}  [{status}]")
+        print(f"[main]   {method:6} {len(pair):3d}/{len(guides)} rows, "
+              f"max difference {diff:.2e}  [{status}]")
 
 '''------------------------------------------------------------
 Entry point
@@ -93,7 +86,7 @@ def main():
     guides = add_dinoknot(guides)
     # Step 4: Elevation scores (runs the container if needed)
     guides = add_elevation(guides)
-    # Step 5: check the Python scoring port against R
+    # Step 5: check the R scoring against Elevation
     check_scoring(guides)
 
     # Write the final guides with all annotations to the derived CSV

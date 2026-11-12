@@ -29,10 +29,18 @@ KEY_COLUMNS = ["Guide", "Ref_Target", "Ref_PAM"]
 Run the Elevation container
 (slow, so only called when its output is missing)
 ------------------------------------------------------------'''
-def run_container() -> None:
+def run_container() -> bool:
 
     print("[elev] running the Elevation container (a few minutes)...")
-    subprocess.run(["bash", str(RUN_SCRIPT)], check=True)
+
+    # Not check=True: a container failure must not discard the ViennaRNA
+    # and DinoKnot work already done in steps 2 and 3
+    run = subprocess.run(["bash", str(RUN_SCRIPT)])
+
+    if run.returncode != 0:
+        print(f"[elev] container failed, exit {run.returncode}")
+        return False
+    return True
 
 '''------------------------------------------------------------
 Join Elevation's scores onto the guide table
@@ -45,7 +53,11 @@ def add_elevation(guides: pd.DataFrame, auto_run: bool = True) -> pd.DataFrame:
         if not auto_run:
             print(f"[elev] {SCORES.name} not found. Run bash docker/run_elevation.sh")
             return guides
-        run_container()
+        # Carry on without the Elevation columns if the container fails;
+        # check_scoring reports them as skipped rather than crashing
+        if not run_container() or not SCORES.exists():
+            print("[elev] no scores produced, continuing without them")
+            return guides
 
     scored = pd.read_csv(SCORES)
 

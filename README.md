@@ -10,20 +10,46 @@ S. Manalang, Q. Alsharif
 - DinoKnot inputs: full 96-nt sgRNA vs bare 20-nt protospacer
 
 ## Files
-- `data/raw/`     : inputs (gitignored, not ours to redistribute)
-- `data/derived/` : intermediates, regenerable (gitignored)
-- `results/`      : final tables and figures cited in the report (committed)
-- `src/`          : Python: ViennaRNA, DinoKnot, pipeline (SM)
+- `data/raw/`     : external inputs, tracked (see below)
+- `data/derived/` : everything the scripts generate, tracked so the
+                    tables and figures cited in the report travel with the repo
+- `src/`          : Python: ViennaRNA, DinoKnot, Elevation, pipeline (SM)
 - `R/`            : R: MIT / CFD / CCTop scoring, guide generation (QA)
+- `docker/`       : Elevation container and its runner
+- `docs/`         : setup guides
 - `tests/`        : pytest
+
+Both R scripts and the Python pipeline use paths relative to the repository
+root, so run everything from there.
+
+### Inputs in `data/raw/`
+- `original_crispor_guide_mapping.csv` — CRISPOR off-target benchmark, the
+  experimental data behind `R/01`
+- `cfd_weights.csv` — Doench 2016 per-mismatch weights as packaged with
+  Elevation; a fixed parameter of the CFD method, used by the test suite
 
 ## Setup
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # Windows
-source .venv/bin/activate       # Linux / macOS
+source .venv/Scripts/activate    # Windows (Git Bash)
+source .venv/bin/activate        # Linux / macOS
 pip install -r requirements.txt
+```
+
+### R (for the scripts in `R/`)
+
+Install R, then add it to PATH. The Windows installer does not do this:
+
+```bash
+export PATH="/c/Program Files/R/R-4.6.2/bin/x64:$PATH"   # adjust the version
+```
+
+Then the one dependency, which takes a while:
+
+```r
+install.packages("BiocManager")
+BiocManager::install("crisprScore")
 ```
 
 ### DinoKnot (Linux or WSL)
@@ -32,26 +58,38 @@ Build from source, then tell the code where it is:
 
 ```bash
 git clone https://github.com/HosnaJabbari/DinoKnot.git
-cd DinoKnot && cmake -H. -Bbuild && cmake --build build
+cd DinoKnot && cmake -H. -Bbuild -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build
 export DINOKNOT_DIR=$PWD
 ```
 
-Skip this if you don't need DinoKnot — everything else runs without it.
+### Elevation (Docker)
 
-### R (for the scripts in `R/`)
+Archived in 2024 and pinned to Python 2.7, so it runs in a container.
+See `docs/Elevation_Setup_Guide.pdf` for the full build, including the six
+patches it needs.
 
-```r
-install.packages("BiocManager")
-BiocManager::install("crisprScore")
+```bash
+docker build -t elevation -f docker/Dockerfile.elevation .
 ```
+
+Elevation itself is cloned outside this repo. `docker/run_elevation.sh`
+looks in `~/Elevation` by default; override with `ELEVATION_DIR`.
+
+Both DinoKnot and Elevation are optional. The pipeline skips either one if
+it is not available and still writes the rest.
 
 ## Run
 
+In order, from the repository root:
+
 ```bash
-pytest -v                       # test suite
-python -m src.main              # full pipeline: load → ViennaRNA → DinoKnot
+Rscript R/02_generate_guides.R      # -> data/derived/guide_comparison.csv
+Rscript R/01_benchmark_offtargets.R # -> AUC and stratified comparisons
+bash docker/run_elevation.sh        # -> data/derived/elevation_scores.csv
+python -m src.main                  # -> data/derived/guides_full.csv
+pytest -v                           # test suite
 ```
 
-Inputs expected in `data/raw/`:
-- `guide_comparison.csv` — from `R/02_generate_guides.R`
-- `original_crispor_guide_mapping.csv` — CRISPOR off-target benchmark
+`src/main.py` loads the guide table, adds ViennaRNA structure, DinoKnot
+allele discrimination, and Elevation scores, then cross-checks the R
+scoring against Elevation's independent implementations.

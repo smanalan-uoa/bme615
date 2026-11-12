@@ -146,6 +146,13 @@ def duplex_energy(grna: str, target_dna: str, use_scaffold: bool=True, debug: bo
     # Return the minimum energy
     return min(energies)
 
+# Watson-Crick complement, for turning a protospacer-strand target into
+# the target strand the guide RNA actually base-pairs with.
+COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A", "U": "A"}
+
+def reverse_complement(seq: str) -> str:
+    return "".join(COMPLEMENT[b] for b in reversed(seq.upper()))
+
 '''------------------------------------------------------------
 Allele discrimination: gRNA binding to wild-type vs variant target:
 same guide against against two targets (both alleles)
@@ -179,7 +186,9 @@ def add_dinoknot(guides: pd.DataFrame) -> pd.DataFrame:
     for i, row in enumerate(guides.itertuples(), 1):
         try:
             # Apply allele discrimination to the current row
-            rows.append(allele_discrimination(row.Guide, row.Ref_Target, row.Alt_Target))
+            rows.append(allele_discrimination(row.Guide,
+                                               reverse_complement(row.Ref_Target),
+                                               reverse_complement(row.Alt_Target)))
 
         except Exception as err:
             # Bad sequence; record it, don't stop the run

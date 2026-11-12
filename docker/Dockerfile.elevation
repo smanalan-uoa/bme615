@@ -51,6 +51,14 @@ RUN pip install --no-cache-dir \
         xlrd==1.2.0 \
         multiprocess requests nose
 
+# Patch 5. Azimuth was written against an older pandas where np.any() on a
+# DataFrame slice returned a scalar. Under pandas 0.19 it returns a Series,
+# and 'if <Series>' raises "truth value is ambiguous". The error surfaces
+# inside a multiprocessing worker, so the traceback points at pool.get()
+# rather than here. Must come after Azimuth is installed.
+RUN sed -i 's|np\.any(np\.isnan(feature_sets\[set\]))|np.asarray(np.isnan(feature_sets[set])).any()|' \
+    /usr/local/lib/python2.7/site-packages/azimuth/features/featurization.py
+
 # matplotlib defaults to the TkAgg backend, which needs GUI libraries
 # absent from the slim image. Azimuth imports matplotlib.pylab at load time, 
 # so force the non-interactive file backend.
