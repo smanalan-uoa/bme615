@@ -21,8 +21,24 @@ RAW.mkdir(parents=True, exist_ok=True)
 DERIVED = ROOT / "data" / "derived"
 DERIVED.mkdir(parents=True, exist_ok=True)
 
-'''------------------------------------------------------------
+# Spacer length for the sgRNA, 20 nt (guide sequence)
+SPACER_LEN = 20
+
+# Standard SpCas9 sgRNA scaffold, 76 nt (Hsu et al.)
+SCAFFOLD = ("GUUUUAGAGCUAGAAAUAGCAAGUUAAAAUAAGG"
+            "CUAGUCCGUUAUCAACUUGAAAAAGUGGCACCGAGUCGGUGC")
+
+# How far above the MFE to look for alternative structures (kcal/mol)),
+# and how many of those to keep
+SUBOPT_WINDOW = 5.0
+SUBOPT_KEEP = 20
+
+
+'''
+NOTE: Single-guide RNA (sgRNA) structure
+
 The sgRNA is one RNA molecule with two functional halves:
+spacer (20-nt target-specific) + scaffold (Cas-binding constant region)
 
 5'-[ 20-nt spacer ]--[ ~76-nt scaffold ]-3'
 
@@ -38,15 +54,20 @@ Scaffold: The remaining ~76 bases, the structural half.
 - Carries no targeting information and never touches the target DNA.
 - Derived from bacterial tracrRNA; referenced from Hsu et al.
 
-spacer (20-nt target-specific) + scaffold (Cas-binding constant region)
--------------------------------------------------------------'''
+NOTE: RNA folding and suboptimal structures
 
-# The spacer is 20-nt long
-SPACER_LEN = 20
+RNA folding: The sgRNA is one continuous, single-stranded RNA molecule.
+- The spacer and scaffold are physically attached, so the RNA can fold back on itself 
+and form base pairs between regions of the spacer and scaffold, or within either region.
+- These interactions can affect how accessible the spacer is for binding to the target DNA.
 
-# Standard SpCas9 sgRNA scaffold, 76 nt (Hsu et al.)
-SCAFFOLD = ("GUUUUAGAGCUAGAAAUAGCAAGUUAAAAUAAGG"
-            "CUAGUCCGUUAUCAACUUGAAAAAGUGGCACCGAGUCGGUGC")
+Suboptimal structures: The RNA can adopt multiple possible folds, not just
+its most stable (MFE) structure.
+- SUBOPT_WINDOW: Consider structures within SUBOPT_WINDOW kcal/mol of the MFE.
+- SUBOPT_KEEP: Retain up to SUBOPT_KEEP alternative folds for analysis.
 
-# Position convention: 1 = PAM-DISTAL, 20 = PAM-PROXIMAL.
-# Every module (.py file) uses this. Do not flip it.
+NOTE: Position convention for the sgRNA sequence
+
+Position convention: 1 = PAM-DISTAL, 20 = PAM-PROXIMAL
+Every module (.py file) uses this. Do not flip it.
+'''

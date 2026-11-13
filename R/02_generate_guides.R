@@ -3,14 +3,22 @@
 # ------------------------------------------------------------
 # What  : Generates candidate SpCas9 guides from variant DNA for
 #         four variants, scores each against the variant and the
-#         reference allele, and ranks by the difference.
-# Input : 200-bp reference windows, hg19 (inline; see coordinates)
+#         wild-type allele, and ranks by the difference
+# Input : 200-bp wild-type windows, hg19 (inline; see coordinates)
 # Output: data/derived/guide_comparison.csv
 # ------------------------------------------------------------
+# QA
+# ============================================================
+
 # # ALLELE-SPECIFIC CRISPR GUIDE ANALYSIS
 # Four variants | UCSC hg19 | SpCas9 NGG
 
-ref <- list( # Stores the reference DNA sequences surrounding each of the four variants.
+# ------------------------------------------------------------
+# STEP 1. STORE WILD-TYPE DNA SEQUENCES
+# ------------------------------------------------------------
+
+# Stores the wild-type DNA sequences surrounding each of the four variants
+wt <- list(
   rs2857935 = paste0(
     "GGCTCTGGCCACGGGCCAGTGTGGCGGGAGGGCAAACCCCAAGGCCACCT",
     "CGGCTCAGAGTCCACGGCCGGCTGTCGCCCCGCTCCAGGCGTCGGCGGGG",
@@ -33,277 +41,396 @@ ref <- list( # Stores the reference DNA sequences surrounding each of the four v
     "GTATTACATCATAATTAAAGTATGCAGGACAACCAATTAGTTTTACTCATAA")
 )
 
+# ------------------------------------------------------------
 # STEP 2. SPECIFY REFERENCE-TO-VARIANT DNA CHANGES
+# ------------------------------------------------------------
 
-changes <- list( # Lists the original reference bases followed by the alternative bases for each variant.
+# Lists the wild-type bases followed by the variant bases for each variant
+changes <- list(
   rs2857935   = c("G","C"),
   rs16843804  = c("C","T"),
   rs16843836  = c("G","A"),
   APP_Swedish = c("TC","GA")
 )
 
+# ------------------------------------------------------------
 # STEP 3. PREPARE DNA SEQUENCE AND PAM CHECKING FUNCTIONS
-# These functions are defined here and used during guide generation.
+# ------------------------------------------------------------
+# These functions are defined here and used during guide generation
 
-rc <- function(s) # Defines a function to obtain the reverse complement of a DNA sequence.
+# Defines a function to obtain the reverse complement of a DNA sequence
+rc <- function(s)
+  # Complements A-T and C-G, reverses the bases, and joins them into one DNA sequence
   paste(rev(chartr("ACGT","TGCA",
-                   strsplit(s,"")[[1]])),collapse="") # Complements A-T and C-G, reverses the bases, and joins them into one DNA sequence.
+                   strsplit(s,"")[[1]])),collapse="")
 
-ngg <- function(s) grepl("^[ACGT]GG$",s) # Checks whether a three-base PAM is AGG, CGG, GGG, or TGG, as required for SpCas9.
+# Checks whether a three-base PAM is AGG, CGG, GGG, or TGG, as required for SpCas9
+ngg <- function(s) grepl("^[ACGT]GG$",s)
 
-bases <- function(s) # Defines a function to separate the first 20 nucleotides of a DNA sequence.
-  strsplit(substr(toupper(s),1,20),"")[[1]] # Converts the sequence to uppercase and returns its first 20 bases individually.
+# Defines a function to separate the first 20 nucleotides of a DNA sequence
+bases <- function(s)
+  # Converts the sequence to uppercase and returns its first 20 bases individually
+  strsplit(substr(toupper(s),1,20),"")[[1]]
 
-mismatch <- function(g,t) # Defines a function to compare a guide with a DNA target.
-  which(bases(g)!=bases(t)) # Returns the nucleotide positions where the guide and target have different bases.
+# Defines a function to compare a guide with a DNA target
+mismatch <- function(g,t)
+  # Returns the nucleotide positions where the guide and target have different bases
+  which(bases(g)!=bases(t))
 
+# ------------------------------------------------------------
 # STEP 4. PREPARE THE THREE SCORING METHODS FUNCTIONS
+# ------------------------------------------------------------
 
 # A. MIT SCORE: Hsu et al. (2013)
 
+# Stores the MIT mismatch penalty weights for nucleotide positions 1 through 20
 w <- c(0,0,.014,0,0,.395,.317,0,.389,.079,
-       .445,.508,.613,.851,.732,.828,.615,.804,.685,.583) # Stores the MIT mismatch penalty weights for nucleotide positions 1 through 20.
+       .445,.508,.613,.851,.732,.828,.615,.804,.685,.583)
 
-MIT <- function(p) { # Defines the MIT calculation based on mismatch positions, spacing, and number.
-  n <- length(p) # Counts the number of mismatches between the guide and target.
-  if(n==0) return(100) # Returns 100 when the guide perfectly matches the target.
-  spacing <- if(n==1) 1 else # Uses a spacing factor of 1 when there is only one mismatch.
-    1/(4*(19-mean(diff(p)))/19+1) # Calculates the spacing factor using distances between consecutive mismatches.
-  100*prod(1-w[p])*spacing/n^2 # Calculates the MIT score using positional penalties, spacing, and mismatch count.
+# Defines the MIT calculation based on mismatch positions, spacing, and number
+MIT <- function(p) {
+  # Counts the number of mismatches between the guide and target
+  n <- length(p)
+  # Returns 100 when the guide perfectly matches the target
+  if(n==0) return(100)
+  # Uses a spacing factor of 1 when there is only one mismatch
+  spacing <- if(n==1) 1 else
+    # Calculates the spacing factor using distances between consecutive mismatches
+    1/(4*(19-mean(diff(p)))/19+1)
+  # Calculates the MIT score using positional penalties, spacing, and mismatch count
+  100*prod(1-w[p])*spacing/n^2
 }
 
 # B. CCTop SCORE: Stemmer et al. (2015)
 
-CCTop <- function(p) { # Defines the simplified CCTop score using mismatch positions.
-  score <- -sum(1.2^p) # Adds position-weighted mismatch penalties and makes the result negative.
-  return(score) # Returns the calculated CCTop score.
-} # This simplified formula does not include nucleotide-identity or spacing penalties.
+# Defines the simplified CCTop score using mismatch positions
+CCTop <- function(p) {
+  # Adds position-weighted mismatch penalties and makes the result negative
+  score <- -sum(1.2^p)
+  # Returns the calculated CCTop score
+  return(score)
+# This simplified formula does not include nucleotide-identity or spacing penalties
+}
 
 # C. CFD SCORE: Doench et al. (2016)
 
-CFD <- function(g,t,pam) # Defines the CFD calculation using guide sequence, target sequence, and PAM.
+# Defines the CFD calculation using guide sequence, target sequence, and PAM
+CFD <- function(g,t,pam)
+  # Uses the crisprScore package and extracts the first CFD score as a numeric value
   as.numeric(crisprScore::getCFDScores(
     spacers=g,protospacers=t,pams=pam
-  )$score[1]) # Uses the crisprScore package and extracts the first CFD score as a numeric value.
+  )$score[1])
 
 # D. COMBINE THE THREE SCORING METHODS
 
-score <- function(g,t,pam) { # Defines one function that will calculate MIT, CFD, and CCTop for a guide-target comparison.
-  if(!ngg(pam)) # Checks whether the target DNA lacks a valid NGG PAM.
-    return(c(MIT=NA_real_,CFD=NA_real_,CCTop=NA_real_)) # Returns missing scores when the target PAM is invalid.
-  
-  p <- mismatch(g,t) # Identifies the positions where the guide differs from the DNA target.
-  c(MIT=MIT(p),CFD=CFD(g,t,pam),CCTop=CCTop(p)) # Calculates and returns all three scores for the guide-target pair.
+# Defines one function that will calculate MIT, CFD, and CCTop for a guide-target comparison
+score <- function(g,t,pam) {
+  # Checks whether the target DNA lacks a valid NGG PAM
+  if(!ngg(pam))
+    # Returns missing scores when the target PAM is invalid
+    return(c(MIT=NA_real_,CFD=NA_real_,CCTop=NA_real_))
+
+  # Identifies the positions where the guide differs from the DNA target
+  p <- mismatch(g,t)
+  # Calculates and returns all three scores for the guide-target pair
+  c(MIT=MIT(p),CFD=CFD(g,t,pam),CCTop=CCTop(p))
 }
 
+# ------------------------------------------------------------
 # STEP 5. GENERATE GUIDES AND CALCULATE THEIR SCORES
-#
+# ------------------------------------------------------------
 # For each variant, the code performs these actions in order:
-# A. Construct variant DNA from reference DNA.
-# B. Examine both DNA strands.
-# C. Extract possible 20-base targets and three-base PAMs.
-# D. Keep windows where the variant has NGG.
-# E. Generate a guide matching the variant target.
-# F. Score the guide against reference and variant DNA.
-# G. Store the guide and its comparison results.
+# A. Construct variant DNA from wild-type DNA
+# B. Examine both DNA strands
+# C. Extract possible 20-base targets and three-base PAMs
+# D. Keep windows where the variant has NGG
+# E. Generate a guide matching the variant target
+# F. Score the guide against wild-type and variant DNA
+# G. Store the guide and its comparison results
 
-out <- list() # Creates an empty list to store every accepted guide and its results.
+# Creates an empty list to store every accepted guide and its results
+out <- list()
 
-for(v in names(ref)) { # Begins processing each of the four genetic variants.
-  
+# Begins processing each of the four genetic variants
+for(v in names(wt)) {
+
   # A. CONSTRUCT THE VARIANT DNA
-  
-  r0 <- ref[[v]] # Retrieves the reference DNA sequence for the current variant.
-  change <- changes[[v]] # Retrieves the reference and variant nucleotide substitutions.
-  pos <- 101:(100+nchar(change[1])) # Identifies the mutation position: 101 for SNPs or 101-102 for APP Swedish.
-  
-  stopifnot(nchar(r0)==200+length(pos),
-            substr(r0,min(pos),max(pos))==change[1]) # Confirms that the reference sequence has the expected length and original nucleotide(s).
-  
-  a0 <- r0 # Copies the reference DNA sequence to create the variant DNA.
-  substr(a0,min(pos),max(pos)) <- change[2] # Introduces the mutation by replacing the reference nucleotide(s).
-  
+
+  # Retrieves the wild-type DNA sequence for the current variant
+  wt_seq <- wt[[v]]
+  # Retrieves the wild-type and variant nucleotide substitutions
+  change <- changes[[v]]
+  # Identifies the mutation position: 101 for SNPs or 101-102 for APP Swedish
+  pos <- 101:(100+nchar(change[1]))
+
+  # Confirms that the wild-type sequence has the expected length and original nucleotide(s)
+  stopifnot(nchar(wt_seq)==200+length(pos),
+            substr(wt_seq,min(pos),max(pos))==change[1])
+
+  # Copies the wild-type DNA sequence to create the variant DNA
+  var_seq <- wt_seq
+  # Introduces the mutation by replacing the wild-type nucleotide(s)
+  substr(var_seq,min(pos),max(pos)) <- change[2]
+
   # B. EXAMINE BOTH DNA STRANDS
-  
-  for(strand in c("+","-")) { # Searches the forward and reverse DNA strands.
-    
-    r <- if(strand=="+") r0 else rc(r0) # Selects reference DNA in the appropriate strand orientation.
-    a <- if(strand=="+") a0 else rc(a0) # Selects variant DNA in the same strand orientation.
-    p <- if(strand=="+") pos else nchar(r)-rev(pos)+1 # Adjusts mutation positions when examining the reverse strand.
-    
+
+  # Searches the forward and reverse DNA strands
+  for(strand in c("+","-")) {
+
+    # Selects wild-type DNA in the appropriate strand orientation
+    wt_dna <- if(strand=="+") wt_seq else rc(wt_seq)
+    # Selects variant DNA in the same strand orientation
+    var_dna <- if(strand=="+") var_seq else rc(var_seq)
+    # Adjusts mutation positions when examining the reverse strand
+    p <- if(strand=="+") pos else nchar(wt_dna)-rev(pos)+1
+
     # C. IDENTIFY POSSIBLE TARGETS AND PAMs
-    
-    for(i in seq_len(nchar(a)-22)) { # Examines consecutive 23-base windows consisting of a 20-base target and three-base PAM.
-      
-      if(!any(p>=i & p<=i+22)) next # Skips windows that do not overlap the mutation.
-      
-      rt <- substr(r,i,i+19) # Extracts the 20-base healthy/reference DNA target.
-      at <- substr(a,i,i+19) # Extracts the corresponding 20-base variant DNA target.
-      rp <- substr(r,i+20,i+22) # Extracts the three-base healthy/reference PAM.
-      ap <- substr(a,i+20,i+22) # Extracts the corresponding three-base variant PAM.
-      
+
+    # Examines consecutive 23-base windows consisting of a 20-base target and three-base PAM
+    for(i in seq_len(nchar(var_dna)-22)) {
+
+      # Skips windows that do not overlap the mutation
+      if(!any(p>=i & p<=i+22)) next
+
+      # Extracts the 20-base wild-type DNA target
+      wt_target <- substr(wt_dna,i,i+19)
+      # Extracts the corresponding 20-base variant DNA target
+      var_target <- substr(var_dna,i,i+19)
+      # Extracts the three-base wild-type PAM
+      wt_pam <- substr(wt_dna,i+20,i+22)
+      # Extracts the corresponding three-base variant PAM
+      var_pam <- substr(var_dna,i+20,i+22)
+
       # D. REQUIRE AN NGG PAM IN THE VARIANT
-      
-      if(!ngg(ap)) next # Rejects windows without a variant NGG PAM; the reference PAM may or may not be NGG.
-      
+
+      # Rejects windows without a variant NGG PAM; the wild-type PAM may or may not be NGG
+      if(!ngg(var_pam)) next
+
       # E. GENERATE THE GUIDE
-      
-      g <- at # Creates the guide sequence from the variant's 20-base target so the guide perfectly matches the variant.
-      
+
+      # Creates the guide sequence from the variant's 20-base target so the guide perfectly matches the variant
+      g <- var_target
+
       # F. CALCULATE SCORES AGAINST BOTH ALLELES
-      
-      sr <- score(g,rt,rp) # Calculates MIT, CFD, and CCTop scores for the guide against healthy/reference DNA.
-      sa <- score(g,at,ap) # Calculates the same three scores for the guide against variant DNA.
-      mp <- mismatch(g,rt) # Identifies nucleotide mismatches between the variant-matching guide and healthy/reference DNA.
-      
+
+      # Calculates MIT, CFD, and CCTop scores for the guide against wild-type DNA
+      score_wt <- score(g,wt_target,wt_pam)
+      # Calculates the same three scores for the guide against variant DNA
+      score_var <- score(g,var_target,var_pam)
+      # Identifies nucleotide mismatches between the variant-matching guide and wild-type DNA
+      mp <- mismatch(g,wt_target)
+
       # G. STORE GUIDE INFORMATION AND RESULTS
-      
-      out[[length(out)+1]] <- data.frame( # Creates one results-table row for the current accepted guide.
-        Variant=v, Strand=strand, Start=i, # Records the variant identifier, DNA strand, and target-window starting position.
-        Guide=g, Guide_RNA=chartr("T","U",g), # Stores the DNA guide and its corresponding RNA sequence with U replacing T.
-        Ref_Target=rt, Alt_Target=at, # Stores the healthy/reference and variant 20-base DNA targets.
-        Ref_PAM=rp, Alt_PAM=ap, # Stores the healthy/reference and variant PAM sequences.
-        PAM_Selective=!ngg(rp), # Marks TRUE if the variant has NGG but the healthy/reference allele lacks NGG.
-        Mismatch_Count=length(mp), # Counts the mismatches between the guide and healthy/reference target.
-        Mismatch_Positions=paste(mp,collapse=","), # Records the mismatch positions separated by commas.
+
+      # Creates one results-table row for the current accepted guide
+      out[[length(out)+1]] <- data.frame(
+        # Records the variant identifier, DNA strand, and target-window starting position
+        Variant=v, Strand=strand, Start=i,
+        # Stores the DNA guide and its corresponding RNA sequence with U replacing T
+        Guide=g, Guide_RNA=chartr("T","U",g),
+        # Stores the wild-type and variant 20-base DNA targets
+        WT_Target=wt_target, Var_Target=var_target,
+        # Stores the wild-type and variant PAM sequences
+        WT_PAM=wt_pam, Var_PAM=var_pam,
+        # Marks TRUE if the variant has NGG but the wild-type allele lacks NGG
+        PAM_Selective=!ngg(wt_pam),
+        # Counts the mismatches between the guide and wild-type target
+        Mismatch_Count=length(mp),
+        # Records the mismatch positions separated by commas
+        Mismatch_Positions=paste(mp,collapse=","),
+        # Records the nucleotide changes at each mismatched position
         Mismatch_Identity=paste(
-          paste0(bases(rt)[mp],">",bases(at)[mp]),
-          collapse=","), # Records the nucleotide changes at each mismatched position.
-        MIT_Ref=sr["MIT"], MIT_Alt=sa["MIT"], # Stores the MIT scores against healthy/reference and variant DNA.
-        CFD_Ref=sr["CFD"], CFD_Alt=sa["CFD"], # Stores the CFD scores against healthy/reference and variant DNA.
-        CCTop_Ref=sr["CCTop"], CCTop_Alt=sa["CCTop"] # Stores the CCTop scores against healthy/reference and variant DNA.
+          paste0(bases(wt_target)[mp],">",bases(var_target)[mp]),
+          collapse=","),
+        # Stores the MIT scores against wild-type and variant DNA
+        MIT_WT=score_wt["MIT"], MIT_Var=score_var["MIT"],
+        # Stores the CFD scores against wild-type and variant DNA
+        CFD_WT=score_wt["CFD"], CFD_Var=score_var["CFD"],
+        # Stores the CCTop scores against wild-type and variant DNA
+        CCTop_WT=score_wt["CCTop"], CCTop_Var=score_var["CCTop"]
       )
     }
   }
 }
 
+# ------------------------------------------------------------
 # STEP 6. COMBINE ALL GENERATED GUIDES INTO ONE TABLE
-guides <- do.call(rbind,out) # Combines the individual candidate-guide result rows into one data frame.
-rownames(guides) <- NULL # Resets the row numbering of the combined results table.
+# ------------------------------------------------------------
 
+# Combines the individual candidate-guide result rows into one data frame
+guides <- do.call(rbind,out)
+# Resets the row numbering of the combined results table
+rownames(guides) <- NULL
+
+# ------------------------------------------------------------
 # STEP 7. CALCULATE ALLELE-SPECIFIC SCORE DIFFERENCES
 # AND RANK GUIDES INDEPENDENTLY USING EACH METHOD
+# ------------------------------------------------------------
 
-methods <- c("MIT","CFD","CCTop") # Lists the three scoring methods used for independent rankings.
+# Lists the three scoring methods used for independent rankings
+methods <- c("MIT","CFD","CCTop")
 
-for(m in methods) { # Repeats score-difference calculations and ranking for each method.
-  
-  d <- paste0(m,"_Difference") # Creates the name of the current method's score-difference column.
-  rk <- paste0(m,"_Rank") # Creates the name of the current method's ranking column.
-  
-  guides[[d]] <- guides[[paste0(m,"_Alt")]] -
-    guides[[paste0(m,"_Ref")]] # Calculates variant score minus reference score; larger differences indicate greater predicted variant preference.
-  
-  guides[[rk]] <- NA_integer_ # Creates an initially empty integer ranking column.
-  
-  for(v in unique(guides$Variant)) { # Ranks guides separately within each genetic variant.
-    
+# Repeats score-difference calculations and ranking for each method
+for(m in methods) {
+
+  # Creates the name of the current method's score-difference column
+  d <- paste0(m,"_Difference")
+  # Creates the name of the current method's ranking column
+  rk <- paste0(m,"_Rank")
+
+  guides[[d]] <- guides[[paste0(m,"_Var")]] -
+    # Calculates variant score minus wild-type score; larger differences indicate greater predicted variant preference
+    guides[[paste0(m,"_WT")]]
+
+  # Creates an initially empty integer ranking column
+  guides[[rk]] <- NA_integer_
+
+  # Ranks guides separately within each genetic variant
+  for(v in unique(guides$Variant)) {
+
+    # Selects guides belonging to the current variant that have valid score differences
     ix <- which(guides$Variant==v &
-                  !is.na(guides[[d]])) # Selects guides belonging to the current variant that have valid score differences.
-    
+                  !is.na(guides[[d]]))
+
+    # Assigns rank 1 to the largest score difference, with tied guides receiving the same minimum rank
     guides[[rk]][ix] <- rank(
       -guides[[d]][ix],ties.method="min"
-    ) # Assigns rank 1 to the largest score difference, with tied guides receiving the same minimum rank.
+    )
   }
 }
 
+# ------------------------------------------------------------
 # STEP 8. COMPARE HOW THE THREE METHODS RANK GUIDES
+# ------------------------------------------------------------
 
 # A. CALCULATE RANK DISAGREEMENT FOR EACH GUIDE
 
-rank_cols <- paste0(methods,"_Rank") # Identifies the three ranking columns used in method comparisons.
+# Identifies the three ranking columns used in method comparisons
+rank_cols <- paste0(methods,"_Rank")
 
+# Subtracts each guide's lowest rank from its highest rank to measure disagreement among the methods
 guides$Rank_Disagreement <- apply(
   guides[rank_cols],1,
   function(x) if(all(is.na(x))) NA_real_ else
     max(x,na.rm=TRUE)-min(x,na.rm=TRUE)
-) # Subtracts each guide's lowest rank from its highest rank to measure disagreement among the methods.
+)
 
 # B. CALCULATE SPEARMAN CORRELATIONS BETWEEN METHODS
 
 agreement <- do.call(rbind,lapply(
-  split(guides,guides$Variant), # Separates guides by genetic variant so rankings are compared within each variant.
+  # Separates guides by genetic variant so rankings are compared within each variant
+  split(guides,guides$Variant),
   function(x) {
-    
-    pairs <- combn(methods,2,simplify=FALSE) # Creates MIT-CFD, MIT-CCTop, and CFD-CCTop method pairs.
-    
+
+    # Creates MIT-CFD, MIT-CCTop, and CFD-CCTop method pairs
+    pairs <- combn(methods,2,simplify=FALSE)
+
     sapply(pairs,function(p) {
-      
-      a <- x[[paste0(p[1],"_Rank")]] # Retrieves guide rankings from the first method in the pair.
-      b <- x[[paste0(p[2],"_Rank")]] # Retrieves guide rankings from the second method in the pair.
-      ok <- complete.cases(a,b) # Keeps only guides with available rankings from both methods.
-      
+
+      # Retrieves guide rankings from the first method in the pair
+      a <- x[[paste0(p[1],"_Rank")]]
+      # Retrieves guide rankings from the second method in the pair
+      b <- x[[paste0(p[2],"_Rank")]]
+      # Keeps only guides with available rankings from both methods
+      ok <- complete.cases(a,b)
+
+      # Returns NA when too few valid or distinct rankings exist for correlation
       if(sum(ok)<3 || length(unique(a[ok]))<2 ||
-         length(unique(b[ok]))<2) return(NA_real_) # Returns NA when too few valid or distinct rankings exist for correlation.
-      
-      cor(a[ok],b[ok],method="spearman") # Calculates Spearman correlation to measure agreement between the two ranking methods.
+         length(unique(b[ok]))<2) return(NA_real_)
+
+      # Calculates Spearman correlation to measure agreement between the two ranking methods
+      cor(a[ok],b[ok],method="spearman")
     })
   }
 ))
 
-colnames(agreement) <- c("MIT_CFD","MIT_CCTop","CFD_CCTop") # Labels the three pairwise method-correlation columns.
+# Labels the three pairwise method-correlation columns
+colnames(agreement) <- c("MIT_CFD","MIT_CCTop","CFD_CCTop")
 
+# ------------------------------------------------------------
 # STEP 9. SORT AND DISPLAY THE ANALYSIS RESULTS
+# ------------------------------------------------------------
 
+# Sorts the guides by variant and CFD rank, placing missing ranks last
 guides <- guides[order(guides$Variant,
-                       guides$CFD_Rank,na.last=TRUE),] # Sorts the guides by variant and CFD rank, placing missing ranks last.
-rownames(guides) <- NULL # Resets row numbering after sorting.
+                       guides$CFD_Rank,na.last=TRUE),]
+# Resets row numbering after sorting
+rownames(guides) <- NULL
 
 # A. NUMBER OF GUIDES GENERATED FOR EACH VARIANT
 
-cat("\nCANDIDATES PER VARIANT:\n") # Prints the heading for candidate-guide counts.
-print(table(guides$Variant)) # Displays the number of accepted guides for each genetic variant.
+# Prints the heading for candidate-guide counts
+cat("\nCANDIDATES PER VARIANT:\n")
+# Displays the number of accepted guides for each genetic variant
+print(table(guides$Variant))
 
 # B. AGREEMENT BETWEEN SCORING METHODS
 
-cat("\nRANKING AGREEMENT (SPEARMAN):\n") # Prints the heading for Spearman ranking correlations.
-print(round(agreement,3)) # Displays the correlations rounded to three decimal places.
+# Prints the heading for Spearman ranking correlations
+cat("\nRANKING AGREEMENT (SPEARMAN):\n")
+# Displays the correlations rounded to three decimal places
+print(round(agreement,3))
 
 # C. TOP-RANKED GUIDES UNDER EACH METHOD
 
-cat("\nTOP GUIDES UNDER EACH METHOD:\n") # Prints the heading for top-ranked candidate guides.
+# Prints the heading for top-ranked candidate guides
+cat("\nTOP GUIDES UNDER EACH METHOD:\n")
 
-for(m in methods) { # Displays the highest-ranked guides for each scoring method.
-  cat("\n",m,"\n") # Prints the current scoring method's name.
-  
+# Displays the highest-ranked guides for each scoring method
+for(m in methods) {
+  # Prints the current scoring method's name
+  cat("\n",m,"\n")
+
   ix <- !is.na(guides[[paste0(m,"_Rank")]]) &
-    guides[[paste0(m,"_Rank")]]==1 # Identifies all guides ranked first under the current method.
-  
+    # Identifies all guides ranked first under the current method
+    guides[[paste0(m,"_Rank")]]==1
+
+  # Displays the top guides and their variant-minus-wild-type score differences
   print(guides[ix,c("Variant","Guide",
                     paste0(m,"_Difference"))],
-        row.names=FALSE) # Displays the top guides and their variant-minus-reference score differences.
+        row.names=FALSE)
 }
 
 # D. GUIDES WITH THE GREATEST RANKING DISAGREEMENT
 
-cat("\nLARGEST RANKING DISAGREEMENTS:\n") # Prints the heading for guides ranked differently by the three methods.
+# Prints the heading for guides ranked differently by the three methods
+cat("\nLARGEST RANKING DISAGREEMENTS:\n")
 
-ix <- order(-guides$Rank_Disagreement,na.last=TRUE) # Orders guides from greatest to smallest ranking disagreement.
+# Orders guides from greatest to smallest ranking disagreement
+ix <- order(-guides$Rank_Disagreement,na.last=TRUE)
 
+# Displays up to ten guides with the largest differences among their MIT, CFD, and CCTop ranks
 print(head(guides[ix,c(
   "Variant","Guide","Mismatch_Positions",
   "Mismatch_Identity",rank_cols,"Rank_Disagreement"
-)],10),row.names=FALSE) # Displays up to ten guides with the largest differences among their MIT, CFD, and CCTop ranks.
+)],10),row.names=FALSE)
 
 # E. GUIDES WITH VARIANT-SPECIFIC NGG PAMs
 
-cat("\nPAM-SELECTIVE VARIANT GUIDES:\n") # Prints the heading for guides with an NGG PAM in variant DNA but not reference DNA.
+# Prints the heading for guides with an NGG PAM in variant DNA but not wild-type DNA
+cat("\nPAM-SELECTIVE VARIANT GUIDES:\n")
 
+# Displays any PAM-selective guides and their wild-type and variant PAM sequences
 print(guides[guides$PAM_Selective,
-             c("Variant","Guide","Ref_PAM","Alt_PAM")],
-      row.names=FALSE) # Displays any PAM-selective guides and their reference and variant PAM sequences.
+             c("Variant","Guide","WT_PAM","Var_PAM")],
+      row.names=FALSE)
 
+# ------------------------------------------------------------
 # STEP 10. EXPORT THE COMPLETE RESULTS TO ONE CSV
+# ------------------------------------------------------------
 
-folder <- "data/derived" # Output folder inside the repository; run this script from the repo root.
+# Output folder inside the repository; run this script from the repo root
+folder <- "data/derived"
 
-dir.create(folder,recursive=TRUE,showWarnings=FALSE) # Creates the output folder if it does not already exist.
+# Creates the output folder if it does not already exist
+dir.create(folder,recursive=TRUE,showWarnings=FALSE)
 
+# Saves all guide sequences, PAMs, mismatch details, scores, score differences, and rankings in one CSV
 write.csv(guides,
           file.path(folder,"guide_comparison.csv"),
-          row.names=FALSE) # Saves all guide sequences, PAMs, mismatch details, scores, score differences, and rankings in one CSV.
+          row.names=FALSE)
 
-cat("\nSaved:",file.path(folder,"guide_comparison.csv"),"\n") # Prints the complete path to the saved CSV file.
-if(.Platform$OS.type=="windows") shell.exec(normalizePath(folder)) # Opens the output folder in Windows File Explorer.
-
-# ============================================================
+# Prints the complete path to the saved CSV file
+cat("\nSaved:",file.path(folder,"guide_comparison.csv"),"\n")
+# Opens the output folder in Windows File Explorer
+if(.Platform$OS.type=="windows") shell.exec(normalizePath(folder))

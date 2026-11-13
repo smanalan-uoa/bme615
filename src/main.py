@@ -33,11 +33,8 @@ def load_guides() -> pd.DataFrame:
     return guides
 
 '''------------------------------------------------------------
-Cross-check the R scoring against Elevation
-(reproducibility)
-------------------------------------------------------------'''
-
-'''------------------------------------------------------------
+Cross-check the R scoring against Elevation (reproducibility)
+------------------------------------------------------------
 R and Elevation implement the same published formulas independently,
 so the two should agree. MIT is reported 0-100 by R and 0-1 by Elevation, 
 hence the scale factor. CFD has no Elevation counterpart here 
@@ -45,8 +42,8 @@ hence the scale factor. CFD has no Elevation counterpart here
 Doench's table in tests/test_scoring_reference.py instead.
 ------------------------------------------------------------'''
 CROSS_CHECKS = [
-    ("MIT",   "MIT_Ref",   "mit_elev",   100.0),
-    ("CCTop", "CCTop_Ref", "cctop_elev",   1.0),
+    ("MIT",   "MIT_WT",   "mit_elev",   100.0),
+    ("CCTop", "CCTop_WT", "cctop_elev",   1.0),
 ]
 
 def check_scoring(guides: pd.DataFrame, tolerance: float = 1e-6) -> None:

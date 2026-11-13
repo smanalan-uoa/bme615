@@ -36,11 +36,6 @@ COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
 # Float comparison threshold; the real agreement is nearer 1e-9
 TOLERANCE = 1e-6
 
-'''------------------------------------------------------------
-Note: A fixture supplies input to a test. A test that names it as
-a parameter gets the return value. scope="module" means it runs
-once for the whole file instead of once per test.
-------------------------------------------------------------'''
 # Fixtures for the guide tables
 @pytest.fixture(scope="module")
 def guides():
@@ -97,8 +92,8 @@ def cfd(guide, target, pos, table):
         # RNA base: the guide base, with T written as U
         rna = guide[p - 1].replace("T", "U")
         
-        # DNA base: the COMPLEMENT of the stored base; the guide pairs with 
-        # the target strand, but Ref_Target stores the protospacer strand, 
+        # DNA base: the COMPLEMENT of the stored base; the guide pairs with
+        # the target strand, but WT_Target stores the protospacer strand,
         # which runs in the same sense as the guide
         dna = COMPLEMENT[target[p - 1]]
 
@@ -123,18 +118,18 @@ def test_mismatch_positions_match_the_sequences(guides):
 
     # Loop over each guide and check that the mismatch positions match the sequences
     for _, r in guides.iterrows():
-        # Find the positions where the guide and reference target differ
-        found = [i + 1 for i in range(20) if r.Guide[i] != r.Ref_Target[i]]
+        # Find the positions where the guide and wild-type target differ
+        found = [i + 1 for i in range(20) if r.Guide[i] != r.WT_Target[i]]
         # The message is the guide, so a failure says which row broke
         assert found == positions(r), r.Guide
 
-# Mismatch_Identity is written by R as bases(rt)>bases(at), reference first
-def test_mismatch_identity_is_reference_then_variant(guides):
+# Mismatch_Identity is written by R as wild-type base first, then variant
+def test_mismatch_identity_is_wild_type_then_variant(guides):
 
-    # Loop over each guide and check that the mismatch identity matches the reference then variant format
+    # Loop over each guide and check the mismatch identity is wild-type then variant
     for _, r in guides.iterrows():
-        # Construct the expected mismatch identity string in the format reference>variant
-        expect = ",".join("%s>%s" % (r.Ref_Target[p - 1], r.Alt_Target[p - 1])
+        # Construct the expected mismatch identity string, wild-type>variant
+        expect = ",".join("%s>%s" % (r.WT_Target[p - 1], r.Var_Target[p - 1])
                           for p in positions(r))
         # The expected string should match the Mismatch_Identity column in the guide DataFrame
         assert expect == r.Mismatch_Identity, r.Guide
@@ -146,16 +141,16 @@ numeric check the magnitude is more useful than the row number.
 ------------------------------------------------------------'''
 # MIT: position weights, spacing, and mismatch count (Hsu 2013)
 def test_mit_matches_hsu_zhang(guides):
-    worst = max(abs(mit(positions(r)) - r.MIT_Ref) for _, r in guides.iterrows())
+    worst = max(abs(mit(positions(r)) - r.MIT_WT) for _, r in guides.iterrows())
     assert worst < TOLERANCE, "worst MIT difference %.3e" % worst
 
 # CFD: product of measured per-mismatch activity weights (Doench 2016)
 def test_cfd_matches_doench_table(guides, cfd_table):
-    worst = max(abs(cfd(r.Guide, r.Ref_Target, positions(r), cfd_table) - r.CFD_Ref)
+    worst = max(abs(cfd(r.Guide, r.WT_Target, positions(r), cfd_table) - r.CFD_WT)
                 for _, r in guides.iterrows())
     assert worst < TOLERANCE, "worst CFD difference %.3e" % worst
 
 # CCTop: -sum(1.2^position) (Stemmer 2015)
 def test_cctop_matches_stemmer(guides):
-    worst = max(abs(cctop(positions(r)) - r.CCTop_Ref) for _, r in guides.iterrows())
+    worst = max(abs(cctop(positions(r)) - r.CCTop_WT) for _, r in guides.iterrows())
     assert worst < TOLERANCE, "worst CCTop difference %.3e" % worst

@@ -3,8 +3,8 @@
 # ------------------------------------------------------------
 # What  : Scores guide/target pairs with Elevation (Listgarten
 #         2018). Runs INSIDE the Python 2.7 container, not in
-#         the project venv, so the syntax below is Python 2.
-# Input : a CSV with Guide, Alt_PAM, Ref_Target, Ref_PAM
+#         the project venv, so the syntax below is Python 2
+# Input : a CSV with Guide, Var_PAM, WT_Target, WT_PAM
 # Output: the same CSV plus elevation, cctop_elev, and mit_elev
 # Run   : via docker/run_elevation.sh, not directly
 # ------------------------------------------------------------
@@ -26,12 +26,12 @@ print "[elev] loaded %d rows from %s" % (len(guides), in_csv)
 # Elevation wants 23-mers: 20-nt protospacer + 3-nt PAM
 
 # Guide: the spacer plus any 3 nt. A guide has no PAM, and the scorer
-# discards positions 21-23 of this argument, so Alt_PAM is just padding
-guide_23 = (guides["Guide"] + guides["Alt_PAM"]).tolist()
+# discards positions 21-23 of this argument, so Var_PAM is just padding
+guide_23 = (guides["Guide"] + guides["Var_PAM"]).tolist()
 
 # Target: the reference allele plus its real PAM. This one IS used;
 # Elevation annotates a non-NGG PAM rather than refusing to score
-target_23 = (guides["Ref_Target"] + guides["Ref_PAM"]).tolist()
+target_23 = (guides["WT_Target"] + guides["WT_PAM"]).tolist()
 
 # Initialize the Elevation predictor and execute the prediction
 predictor = Predict()

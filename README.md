@@ -93,3 +93,64 @@ pytest -v                           # test suite
 `src/main.py` loads the guide table, adds ViennaRNA structure, DinoKnot
 allele discrimination, and Elevation scores, then cross-checks the R
 scoring against Elevation's independent implementations.
+
+## Output
+
+`data/derived/guides_full.csv` is the table the analysis runs on: one row per
+candidate guide, with every method's score on it.
+
+Columns 1-26 come from `R/02_generate_guides.R`, the guide, both targets, the
+mismatch annotation, and MIT, CFD and CCTop against each allele.
+
+### Added by ViennaRNA (`src/structure.py`)
+
+Allele-independent: the sgRNA is the same molecule whichever allele it is
+aimed at, so these are one value per guide.
+
+| column | meaning |
+| --- | --- |
+| `dG_open` | kcal/mol needed to free the spacer. The primary structural measure. |
+| `spacer_unpaired` | how often a spacer base is unpaired, averaged over the ensemble |
+| `paired_to_scaffold` | how much of the spacer the scaffold holds |
+| `paired_to_spacer` | how much the spacer holds itself |
+| `mfe_sgrna` | energy of the single lowest-energy structure |
+| `sgrna_structure` | that structure in dot-bracket, for VARNA and bpRNA |
+| `acc_mfe_structure` | accessibility in that one structure |
+| `acc_spread` | how far accessibility varies across the 20 lowest-energy structures |
+| `acc_better_than_mfe` | share of those 20 leaving the spacer freer than the MFE one |
+
+The MFE structure is never the most accessible one in this dataset, so
+`mfe_sgrna` and `sgrna_structure` are for drawing the molecule rather than
+for ranking guides. `dG_open` is preferred over `spacer_unpaired` because it
+accounts for how strongly the spacer is held, not just how often.
+
+### Added by DinoKnot (`src/dinoknot.py`)
+
+Allele-dependent: two folds per guide, one against each allele.
+
+| column | meaning |
+| --- | --- |
+| `dg_wt` | guide bound to the wild-type target |
+| `dg_var` | guide bound to the variant target |
+| `ddg` | `dg_var - dg_wt`; negative means the guide prefers the variant |
+
+Targets are reverse-complemented before folding, since the table stores them
+on the protospacer strand but the guide pairs with the other strand.
+
+### Added by Elevation (`src/elevation.py`)
+
+| column | meaning |
+| --- | --- |
+| `elevation` | the trained model's off-target score |
+| `mit_elev` | MIT computed independently by Elevation, 0-1 rather than 0-100 |
+| `cctop_elev` | CCTop computed independently by Elevation |
+
+The last two are what `check_scoring` compares the R output against.
+
+### A note on analysis
+
+Guides from the same variant resemble each other, so a correlation pooled
+across all four variants is partly measuring variant identity rather than
+anything about the guides. Analyses should be within-variant or
+variant-adjusted.
+

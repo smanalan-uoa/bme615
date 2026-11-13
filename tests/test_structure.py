@@ -8,7 +8,8 @@ Run   : pytest tests/test_structure.py -v
 SM
 ============================================================"""
 from src.config import SCAFFOLD, SPACER_LEN
-from src.structure import full_sgrna, fold_sgrna, spacer_accessibility
+from src.structure import (full_sgrna, fold_sgrna, spacer_accessibility,
+                           pairing_partners, opening_energy, subopt_spread)
 
 # Test guide sequence for the spacer region
 SPACER = "GGAGATCTCTGAAGTGAATC"
@@ -53,13 +54,13 @@ def test_structure_has_one_character_per_base():
 
 # Is the dot-bracket valid?
 def test_brackets_are_balanced():
-    # Every ( must have a matching ) or the dot-bracket is invalid.
+    # Every ( must have a matching ) or the dot-bracket is invalid
     structure = fold_sgrna(SPACER)["structure"]
     assert structure.count("(") == structure.count(")")
 
 # Does the molecule fold into a structure with negative free energy? (+ MFE is non-sense)
 def test_folding_releases_energy():
-    # A 96-nt RNA always finds some favourable structure.
+    # A 96-nt RNA always finds some favourable structure
     assert fold_sgrna(SPACER)["mfe"] < 0
 
 '''------------------------------------------------------------
@@ -77,7 +78,34 @@ def test_accessibility_is_deterministic():
 
 # Does the measure actually respond to structure. in the right direction?
 def test_sequestered_spacer_is_less_accessible():
-    # A spacer complementary to the scaffold folds into it and must 
+    # A spacer complementary to the scaffold folds into it and must
     # come out less available than one that cannot pair
     assert spacer_accessibility(STICKY) < spacer_accessibility(SPACER)
     assert spacer_accessibility(SPACER) < spacer_accessibility(FREE)
+
+'''------------------------------------------------------------
+Pairing partners, opening energy, and the suboptimal ensemble
+------------------------------------------------------------'''
+# Every base is either unpaired, held by the spacer, or held by the scaffold,
+# so the three must account for all of it. Cross-checks the two functions
+def test_pairing_fractions_account_for_every_base():
+    partners = pairing_partners(SPACER)
+    total = (partners["paired_to_spacer"] + partners["paired_to_scaffold"]
+             + spacer_accessibility(SPACER))
+    assert abs(total - 1.0) < 1e-6
+
+# Taking structures away can only raise the free energy, never lower it
+def test_opening_energy_is_positive():
+    for spacer in (SPACER, STICKY, FREE):
+        assert opening_energy(spacer) > 0
+
+# A spacer complementary to the scaffold is held harder, so costs more to free
+def test_sequestered_spacer_costs_more_to_open():
+    assert opening_energy(STICKY) > opening_energy(FREE)
+
+# The spread between the freest and most buried structure cannot be negative
+def test_subopt_spread_is_a_valid_range():
+    spread = subopt_spread(SPACER)
+    assert spread["acc_spread"] >= 0
+    assert 0.0 <= spread["acc_mfe_structure"] <= 1.0
+    assert 0.0 <= spread["acc_better_than_mfe"] <= 1.0

@@ -10,6 +10,14 @@ Needs : Docker running; see docs/Elevation_Setup_Guide.docx
 ------------------------------------------------------------
 SM
 ============================================================"""
+'''NOTE: Elevation is a Python package, but it targets Python 2.7 
+and older2016 library versions that cannot coexist with this project's 
+Python 3 environment. Rather than importing it, Python writes 
+the guide table to disk and launches a Docker container holding that 
+older environment, which runs the scoring and writes a CSV back. 
+This module starts that container and joins its output onto the table; 
+it never imports Elevation itself.'''
+
 import pandas as pd
 import subprocess
 from .config import ROOT, DERIVED
@@ -23,7 +31,7 @@ SCORE_COLUMNS = ["elevation", "mit_elev", "cctop_elev"]
 
 # The columns that identify a row. Guide alone is not enough, since one
 # guide can appear against several targets, which would multiply rows
-KEY_COLUMNS = ["Guide", "Ref_Target", "Ref_PAM"]
+KEY_COLUMNS = ["Guide", "WT_Target", "WT_PAM"]
 
 '''------------------------------------------------------------
 Run the Elevation container
