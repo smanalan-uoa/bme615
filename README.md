@@ -7,25 +7,25 @@ S. Manalang, Q. Alsharif
 - Delta score: always Var - WT
 - Genome build: GRCh37 / hg19
 - Guides stored as protospacer-matching sequence, DNA alphabet
-- DinoKnot inputs: full 96-nt sgRNA vs bare 20-nt protospacer
+- DinoKnot inputs: full 96-nt sgRNA vs. bare 20-nt protospacer
 
 ## Files
 - `data/raw/`     : external inputs, tracked (see below)
-- `data/derived/` : everything the scripts generate, tracked so the
-                    tables and figures cited in the report travel with the repo
+- `data/derived/` : everything the scripts generate, tracked so the tables
+                    and figures cited in the report travel with the repo
 - `src/`          : Python: ViennaRNA, DinoKnot, Elevation, pipeline (SM)
 - `R/`            : R: MIT / CFD / CCTop scoring, guide generation (QA)
 - `docker/`       : Elevation container and its runner
 - `docs/`         : setup guides
 - `tests/`        : pytest
 
-Both R scripts and the Python pipeline use paths relative to the repository
-root, so run everything from there.
+Both R scripts and the Python pipeline use paths relative to the repository root, 
+so run everything from there.
 
 ### Inputs in `data/raw/`
-- `original_crispor_guide_mapping.csv` — CRISPOR off-target benchmark, the
-  experimental data behind `R/01`
-- `cfd_weights.csv` — Doench 2016 per-mismatch weights as packaged with
+- `original_crispor_guide_mapping.csv`: CRISPOR off-target benchmark,
+  the experimental data behind `R/01`
+- `cfd_weights.csv`: Doench 2016 per-mismatch weights as packaged with
   Elevation; a fixed parameter of the CFD method, used by the test suite
 
 ## Setup
@@ -65,18 +65,17 @@ export DINOKNOT_DIR=$PWD
 ### Elevation (Docker)
 
 Archived in 2024 and pinned to Python 2.7, so it runs in a container.
-See `docs/Elevation_Setup_Guide.pdf` for the full build, including the six
-patches it needs.
+See `docs/Elevation_Setup_Guide.pdf` for the full build, including the six patches it needs.
 
 ```bash
 docker build -t elevation -f docker/Dockerfile.elevation .
 ```
 
-Elevation itself is cloned outside this repo. `docker/run_elevation.sh`
-looks in `~/Elevation` by default; override with `ELEVATION_DIR`.
+Elevation itself is cloned outside this repo. `docker/run_elevation.sh`looks in 
+`~/Elevation` by default; override with `ELEVATION_DIR`.
 
-Both DinoKnot and Elevation are optional. The pipeline skips either one if
-it is not available and still writes the rest.
+Both DinoKnot and Elevation are optional. The pipeline skips either one if it is 
+not available and still writes the rest.
 
 ## Run
 
@@ -91,16 +90,16 @@ pytest -v                           # test suite
 ```
 
 `src/main.py` loads the guide table, adds ViennaRNA structure, DinoKnot
-allele discrimination, and Elevation scores, then cross-checks the R
-scoring against Elevation's independent implementations.
+allele discrimination, and Elevation scores, then cross-checks the R scoring 
+against Elevation's independent implementations.
 
 ## Output
 
 `data/derived/guides_full.csv` is the table the analysis runs on: one row per
 candidate guide, with every method's score on it.
 
-Columns 1-26 come from `R/02_generate_guides.R`, the guide, both targets, the
-mismatch annotation, and MIT, CFD and CCTop against each allele.
+Columns 1-26 come from `R/02_generate_guides.R`, the guide, both targets, 
+the mismatch annotation, and MIT, CFD, and CCTop against each allele.
 
 ### Added by ViennaRNA (`src/structure.py`)
 
@@ -109,20 +108,20 @@ aimed at, so these are one value per guide.
 
 | column | meaning |
 | --- | --- |
-| `dG_open` | kcal/mol needed to free the spacer. The primary structural measure. |
-| `spacer_unpaired` | how often a spacer base is unpaired, averaged over the ensemble |
-| `paired_to_scaffold` | how much of the spacer the scaffold holds |
-| `paired_to_spacer` | how much the spacer holds itself |
 | `mfe_sgrna` | energy of the single lowest-energy structure |
 | `sgrna_structure` | that structure in dot-bracket, for VARNA and bpRNA |
+| `spacer_unpaired` | how often a spacer base is unpaired, averaged over the ensemble |
+| `dG_open` | kcal/mol needed to free the spacer (*the primary structural measure) |
+| `paired_to_scaffold` | how much of the spacer the scaffold holds |
+| `paired_to_spacer` | how much the spacer holds itself |
 | `acc_mfe_structure` | accessibility in that one structure |
 | `acc_spread` | how far accessibility varies across the 20 lowest-energy structures |
 | `acc_better_than_mfe` | share of those 20 leaving the spacer freer than the MFE one |
 
 The MFE structure is never the most accessible one in this dataset, so
 `mfe_sgrna` and `sgrna_structure` are for drawing the molecule rather than
-for ranking guides. `dG_open` is preferred over `spacer_unpaired` because it
-accounts for how strongly the spacer is held, not just how often.
+for ranking guides. `dG_open` is preferred over `spacer_unpaired` because 
+it accounts for how strongly the spacer is held, not just how often.
 
 ### Added by DinoKnot (`src/dinoknot.py`)
 
@@ -153,4 +152,3 @@ Guides from the same variant resemble each other, so a correlation pooled
 across all four variants is partly measuring variant identity rather than
 anything about the guides. Analyses should be within-variant or
 variant-adjusted.
-
