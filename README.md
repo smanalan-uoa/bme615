@@ -1,4 +1,4 @@
-# BME 615 — Mismatch Scoring and RNA Structure for Allele-Specific CRISPR Guide Design
+# BME615 - Mismatch Scoring and RNA Structure for Allele-Specific CRISPR Guide Design
 
 S. Manalang, Q. Alsharif
 
