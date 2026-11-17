@@ -61,7 +61,7 @@ RESULT_LINE = re.compile(r"^Result_\d+:\s+(\S+)\s+\((-?\d+\.?\d*)\)\s*$")
 # Pseudoknots need pairs that cross; DinoKnot uses several bracket systems
 BRACKETS = (("(", ")"), ("[", "]"), ("{", "}"), ("<", ">"))
 
-'''Maps each position to the position it pairs with, or nothing.'''
+'''Maps each position to the position it pairs with, or nothing'''
 def pair_table(structure: str) -> dict:
 
     pairs = {}
@@ -112,7 +112,7 @@ def classify_spacer(structure: str, target_start: int) -> dict:
     # Return the counts of how each spacer base is classified
     return counts
 
-'''Pulls the sequence line and every structure out of DinoKnot's stdout.'''
+'''Pulls the sequence line and every structure out of DinoKnot's stdout'''
 def parse_output(output: str) -> dict:
 
     seq = None
@@ -160,7 +160,8 @@ VALID_SEQUENCE = re.compile(r"^[ACGTU]+$")
 
 def duplex_detail(grna: str, target_dna: str, use_scaffold: bool=True, debug: bool=False) -> dict:
 
-    '''NOTE: Why full_sgrna is needed for RNA, but only the protospacer for DNA?
+    '''
+    NOTE: Why full_sgrna is needed for RNA, but only the protospacer for DNA?
     Because of what each one is doing when Cas9 is working.
 
     RNA: The scaffold is free. It's attached to the spacer and it's single-stranded. 
@@ -169,7 +170,8 @@ def duplex_detail(grna: str, target_dna: str, use_scaffold: bool=True, debug: bo
 
     DNA: The flanking (neighbouring) DNA is busy. It's zipped to the other DNA strand.
     Cas9 only unzips the 20-base protospacer; everything either side stays double-stranded. 
-    So the flanks can't reach out and pair with the guide (they're already occupied).'''
+    So the flanks can't reach out and pair with the guide (they're already occupied).
+    '''
     
     # Determine the guide RNA sequence
     if use_scaffold:

@@ -8,8 +8,7 @@ Run   : pytest tests/test_structure.py -v
 SM
 ============================================================"""
 from src.config import SCAFFOLD, SPACER_LEN
-from src.structure import (full_sgrna, fold_sgrna, spacer_accessibility,
-                           pairing_partners, opening_energy, subopt_spread)
+from src.structure import full_sgrna, fold_sgrna, spacer_accessibility, pairing_partners, opening_energy, subopt_spread
 
 # Test guide sequence for the spacer region
 SPACER = "GGAGATCTCTGAAGTGAATC"
