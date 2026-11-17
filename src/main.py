@@ -11,9 +11,10 @@ SM
 ============================================================"""
 import pandas as pd
 from .config import DERIVED
-from .structure import add_structure
 from .dinoknot import add_dinoknot
 from .elevation import add_elevation
+from .export import export_structures
+from .structure import add_structure
 
 '''------------------------------------------------------------
 Load the candidate guides 
@@ -90,6 +91,10 @@ def main():
     out = DERIVED / "guides_full.csv"
     guides.to_csv(out, index=False)
     print(f"[main] wrote {out}  ({len(guides)} rows, {len(guides.columns)} columns)")
+
+    # Step 6: dot-bracket files for VARNA and bpRNA. Fast, nothing refolds here,
+    # so a full run always leaves the structure files beside the CSV
+    export_structures(guides)
 
 # Run the main function if this script is executed directly
 if __name__ == "__main__":

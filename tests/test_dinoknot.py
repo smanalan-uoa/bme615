@@ -9,18 +9,11 @@ SM
 ============================================================"""
 import pytest
 from src.config import SPACER_LEN
-from src.dinoknot import (is_available, duplex_energy, duplex_detail,
-                         allele_discrimination, pair_table, classify_spacer)
+from src.dinoknot import is_available, duplex_energy, duplex_detail, allele_discrimination, pair_table, classify_spacer
+from src.dinoknot import COMPLEMENT, reverse_complement
 
 # Skip the whole file rather than fail when DinoKnot isn't built
 pytestmark = pytest.mark.skipif(not is_available(), reason="DinoKnot not built.")
-
-# Complement dictionary for DNA bases
-COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
-
-# Helper function: reverse complement of a DNA sequence
-def reverse_complement(seq):
-    return "".join(COMPLEMENT[b] for b in reversed(seq))
 
 # Helper function: introduce a single mismatch at a given position
 def mutate(seq, pos):

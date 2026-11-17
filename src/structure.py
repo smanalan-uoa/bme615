@@ -318,7 +318,7 @@ def add_structure(guides: pd.DataFrame) -> pd.DataFrame:
 
             # Adds paired_to_spacer and paired_to_scaffold
             row.update(pairing_partners(guide))
-            # Adds acc_mfe_structure, acc_spread and acc_better_than_mfe
+            # Adds acc_mfe_structure, acc_spread, and acc_better_than_mfe
             row.update(subopt_spread(guide))
 
             rows.append(row)
