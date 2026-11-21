@@ -8,8 +8,6 @@ Input : 20-nt spacer sequence (DNA or RNA alphabet)
 Output: mfe_sgrna, sgrna_structure, spacer_unpaired,
         paired_to_scaffold, paired_to_spacer, dG_open,
         acc_mfe_structure, acc_spread, acc_better_than_mfe
-------------------------------------------------------------
-SM
 ============================================================"""
 import pandas as pd
 import RNA
@@ -260,6 +258,11 @@ def subopt_spread(spacer: str, debug: bool=False) -> dict:
 
     result = {# What relying on the MFE structure alone would have told us
               "acc_mfe_structure": mfe_acc,
+              # The ends of the range, not just its width. Where the range sits
+              # cannot be recovered from the width alone, since the MFE is not
+              # centred in it
+              "acc_min": min(accs),
+              "acc_max": max(accs),
               # Distance between the freest and the most buried structure
               "acc_spread": max(accs) - min(accs),
               # Share of the ensemble that leaves the spacer freer than the MFE does
@@ -275,6 +278,22 @@ def subopt_spread(spacer: str, debug: bool=False) -> dict:
 
     # Return the computed structure information for this guide
     return result
+
+'''------------------------------------------------------------
+The suboptimal structures themselves
+------------------------------------------------------------
+subopt_spread measures the ensemble and returns numbers. This
+returns the structures, for writing out and annotating. Same
+window and same count, so the two describe the same set.
+------------------------------------------------------------'''
+def subopt_structures(spacer: str) -> list:
+
+    seq = full_sgrna(spacer)
+    solutions = RNA.fold_compound(seq).subopt(int(SUBOPT_WINDOW * 100))
+    solutions = sorted(solutions, key=lambda s: s.energy)[:SUBOPT_KEEP]
+
+    # Rank 0 is the MFE, since the list is energy-sorted
+    return [(s.structure, float(s.energy)) for s in solutions]
 
 '''------------------------------------------------------------
 Add ViennaRNA structure features to a guide table
@@ -298,6 +317,7 @@ def add_structure(guides: pd.DataFrame) -> pd.DataFrame:
              "spacer_unpaired": float("nan"), "dG_open": float("nan"),              # spacer accessibility and opening energy
              "paired_to_scaffold": float("nan"), "paired_to_spacer": float("nan"),  # pairing information to scaffold and spacer
              "acc_mfe_structure": float("nan"), "acc_spread": float("nan"),         # spacer accessibility across the MFE and suboptimal structures
+             "acc_min": float("nan"), "acc_max": float("nan"),                      # the ends of that range
              "acc_better_than_mfe": float("nan")}                                   # accessibility compared with the MFE structure
 
     # Iterate over each unique guide and compute its structure information

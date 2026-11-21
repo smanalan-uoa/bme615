@@ -52,16 +52,6 @@ install.packages("BiocManager")
 BiocManager::install("crisprScore")
 ```
 
-### DinoKnot (Linux or WSL)
-
-Build from source, then tell the code where it is:
-
-```bash
-git clone https://github.com/HosnaJabbari/DinoKnot.git
-cd DinoKnot && cmake -H. -Bbuild -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build
-export DINOKNOT_DIR=$PWD
-```
-
 ### Elevation (Docker)
 
 Archived in 2024 and pinned to Python 2.7, so it runs in a container.
@@ -74,8 +64,65 @@ docker build -t elevation -f docker/Dockerfile.elevation .
 Elevation itself is cloned outside this repo. `docker/run_elevation.sh`looks in 
 `~/Elevation` by default; override with `ELEVATION_DIR`.
 
-Both DinoKnot and Elevation are optional. The pipeline skips either one if it is 
-not available and still writes the rest.
+DinoKnot, bpRNA, and Elevation are all optional. The pipeline skips any that are
+not available and still writes the rest, which is convenient while iterating and a
+trap otherwise: a missing tool shows up as absent columns rather than an error.
+
+### DinoKnot (Linux or WSL)
+
+Build from source, then tell the code where it is:
+
+```bash
+git clone https://github.com/HosnaJabbari/DinoKnot.git
+cd DinoKnot && cmake -H. -Bbuild -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build
+export DINOKNOT_DIR=$PWD
+```
+
+### bpRNA (Linux or WSL)
+
+A Perl script, so its dependencies are Perl modules rather than Python ones.
+They are packaged by Debian and Ubuntu, so apt is enough:
+
+```bash
+sudo apt install -y libgraph-perl libset-object-perl
+git clone https://github.com/hendrixlab/bpRNA.git ~/bpRNA
+```
+
+`src/annotate.py` looks in `~/bpRNA` by default; override with `BPRNA_DIR`.
+
+### PRISM (Linux or WSL, optional)
+
+Used once, to test whether pseudoknots matter for these sgRNAs. Not part of
+the pipeline. Builds with no extra flags:
+
+```bash
+git clone https://github.com/TheCOBRALab/PRISM.git ~/PRISM
+cd ~/PRISM && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+```
+
+### What is pinned, and what is not
+
+Only the Python half is reproducible from this repository. `requirements.txt`
+pins every Python package to an exact version, ViennaRNA included, because
+ViennaRNA ships as a PyPI wheel with Python bindings and installs into `.venv`
+like any other dependency.
+
+Elevation, DinoKnot, and bpRNA have no Python interface. They are an external
+Docker image, C++ binary, and Perl script called through `subprocess` and
+located by `ELEVATION_DIR`, `DINOKNOT_DIR`, and `BPRNA_DIR`. Nothing here pins
+their versions, so a result that depends on them depends on whatever is
+installed on the machine that produced it.
+
+### Checking the tools are present
+
+Nothing in the pipeline reports a missing external tool up front, so check
+before a full run:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import RNA; print('ViennaRNA', RNA.__version__)"
+wsl bash -lc "test -x ~/DinoKnot/build/DinoKnot && echo 'DinoKnot OK' || echo 'DinoKnot MISSING'"
+wsl bash -lc "test -f ~/bpRNA/bpRNA.pl && echo 'bpRNA OK' || echo 'bpRNA MISSING'"
+```
 
 ## Run
 
@@ -86,12 +133,22 @@ Rscript R/02_generate_guides.R      # -> data/derived/guide_comparison.csv
 Rscript R/01_benchmark_offtargets.R # -> AUC and stratified comparisons
 bash docker/run_elevation.sh        # -> data/derived/elevation_scores.csv
 python -m src.main                  # -> data/derived/guides_full.csv
+python -m src.annotate              # -> bpRNA annotation of the ensemble
+python -m src.analysis              # -> figures and summary tables
 pytest -v                           # test suite
 ```
 
 `src/main.py` loads the guide table, adds ViennaRNA structure, DinoKnot
-allele discrimination, and Elevation scores, then cross-checks the R scoring 
-against Elevation's independent implementations.
+allele discrimination, and Elevation scores, then cross-checks the R scoring. It
+also writes the dot-bracket files as its last step, so `src/export.py` does not
+need running separately after a full pipeline run.
+
+The cross-check has two halves. MIT and CCTop go against Elevation's independent
+implementations over the candidate guides. CFD has no Elevation counterpart here,
+because STable 19 is missing from the archive, so it goes against CRISPOR's own
+published scores over the whole off-target benchmark: 24,522 sites rather than 17,
+which makes it the stronger of the two. A disagreement beyond 1e-6 exits non-zero,
+after the output is written, so a failure reports without discarding the run.
 
 ## Output
 
@@ -100,6 +157,16 @@ candidate guide, with every method's score on it.
 
 Columns 1-26 come from `R/02_generate_guides.R`, the guide, both targets, 
 the mismatch annotation, and MIT, CFD, and CCTop against each allele.
+
+### Added by Elevation (`src/elevation.py`)
+
+| column | meaning |
+| --- | --- |
+| `elevation` | the trained model's off-target score |
+| `mit_elev` | MIT computed independently by Elevation, 0-1 rather than 0-100 |
+| `cctop_elev` | CCTop computed independently by Elevation |
+
+The last two are what `check_scoring` compares the R output against.
 
 ### Added by ViennaRNA (`src/structure.py`)
 
@@ -135,16 +202,6 @@ Allele-dependent: two folds per guide, one against each allele.
 
 Targets are reverse-complemented before folding, since the table stores them
 on the protospacer strand but the guide pairs with the other strand.
-
-### Added by Elevation (`src/elevation.py`)
-
-| column | meaning |
-| --- | --- |
-| `elevation` | the trained model's off-target score |
-| `mit_elev` | MIT computed independently by Elevation, 0-1 rather than 0-100 |
-| `cctop_elev` | CCTop computed independently by Elevation |
-
-The last two are what `check_scoring` compares the R output against.
 
 ### A note on analysis
 

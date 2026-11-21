@@ -7,8 +7,6 @@ What  : Joins the scores produced by the Elevation container onto
 Input : data/derived/elevation_scores.csv
 Output: elevation, mit_elev, and cctop_elev columns
 Needs : Docker running; see docs/Elevation_Setup_Guide.docx
-------------------------------------------------------------
-SM
 ============================================================"""
 '''NOTE: Elevation is a Python package, but it targets Python 2.7 
 and older2016 library versions that cannot coexist with this project's 

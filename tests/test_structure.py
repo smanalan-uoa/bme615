@@ -4,11 +4,14 @@ Property tests for the ViennaRNA structure module
 What  : Checks relationships that must hold regardless of
         ViennaRNA version or energy parameters.
 Run   : pytest tests/test_structure.py -v
-------------------------------------------------------------
-SM
 ============================================================"""
-from src.config import SCAFFOLD, SPACER_LEN
-from src.structure import full_sgrna, fold_sgrna, spacer_accessibility, pairing_partners, opening_energy, subopt_spread
+import pandas as pd
+import pytest
+from src import structure
+from src.config import SCAFFOLD, SPACER_LEN, SUBOPT_KEEP
+from src.structure import (full_sgrna, fold_sgrna, spacer_accessibility, pairing_partners,
+                           opening_energy, subopt_spread, subopt_structures,
+                           add_structure)
 
 # Test guide sequence for the spacer region
 SPACER = "GGAGATCTCTGAAGTGAATC"
@@ -108,3 +111,81 @@ def test_subopt_spread_is_a_valid_range():
     assert spread["acc_spread"] >= 0
     assert 0.0 <= spread["acc_mfe_structure"] <= 1.0
     assert 0.0 <= spread["acc_better_than_mfe"] <= 1.0
+
+'''------------------------------------------------------------
+The suboptimal ensemble: the range and the structures themselves
+------------------------------------------------------------'''
+# acc_spread is the width of the range, so it must be the distance between its
+# ends. Reporting a width that does not match its own ends is a real failure mode
+def test_the_range_brackets_the_mfe_and_matches_its_width():
+    spread = subopt_spread(SPACER)
+    assert spread["acc_min"] <= spread["acc_mfe_structure"] <= spread["acc_max"]
+    assert spread["acc_max"] - spread["acc_min"] == pytest.approx(spread["acc_spread"])
+
+# export.py numbers its files by position in this list and annotate.py reads
+# rank 0 as the MFE, so the ordering is a contract between three modules
+def test_structures_are_energy_sorted_and_capped():
+    solutions = subopt_structures(SPACER)
+    assert 0 < len(solutions) <= SUBOPT_KEEP
+
+    energies = [energy for _, energy in solutions]
+    assert energies == sorted(energies)
+    assert energies[0] == pytest.approx(fold_sgrna(SPACER)["mfe"], abs=0.01)
+
+# A dot-bracket shorter than its molecule makes every spacer slice wrong
+def test_every_structure_is_the_length_of_the_molecule():
+    expected = len(full_sgrna(SPACER))
+    assert all(len(structure) == expected for structure, _ in subopt_structures(SPACER))
+
+'''------------------------------------------------------------
+The constants everything else is measured against
+------------------------------------------------------------'''
+# Every slice in the project assumes a 20-nt spacer followed by a 76-nt
+# scaffold. A corrupted constant would shift every position silently
+def test_the_scaffold_is_the_76_nt_constant_region():
+    assert len(SCAFFOLD) == 76
+    assert set(SCAFFOLD) <= set("ACGU"), "the scaffold must be RNA, not DNA"
+
+def test_the_spacer_is_twenty_nucleotides():
+    assert SPACER_LEN == 20
+
+'''------------------------------------------------------------
+add_structure
+------------------------------------------------------------'''
+# A guide that fails to fold is written as a blank row so the column set is
+# the same for every row. If a key is added to one of the functions above and
+# not to that blank, the failed row quietly lacks columns and the merge fills
+# NaN across the whole table
+def test_a_failed_fold_carries_every_column_a_real_one_does(monkeypatch):
+    frame = pd.DataFrame([{"Guide": SPACER}])
+    good = add_structure(frame)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("forced failure")
+
+    monkeypatch.setattr(structure, "fold_sgrna", boom)
+    bad = add_structure(frame)
+
+    assert set(good.columns) == set(bad.columns)
+
+# One bad sequence must not abandon the rest of the run
+def test_a_failed_fold_keeps_the_row_with_nan_values(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("forced failure")
+
+    monkeypatch.setattr(structure, "fold_sgrna", boom)
+    out = add_structure(pd.DataFrame([{"Guide": SPACER}]))
+
+    assert len(out) == 1
+    assert pd.isna(out.dG_open.iloc[0])
+    assert out.sgrna_structure.iloc[0] == ""
+
+# The sgRNA is the same molecule whichever allele it is aimed at, so a guide
+# repeated across rows is folded once and joined back onto all of them
+def test_a_repeated_guide_is_folded_once_and_joined_to_every_row():
+    frame = pd.DataFrame([{"Guide": SPACER, "Variant": "a"},
+                          {"Guide": SPACER, "Variant": "b"}])
+    out = add_structure(frame)
+
+    assert len(out) == 2
+    assert out.dG_open.nunique() == 1

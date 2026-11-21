@@ -4,8 +4,6 @@ Property tests for the DinoKnot wrapper
 What  : Checks relationships that must hold regardless of
         DinoKnot version or energy parameters.
 Run   : pytest tests/test_dinoknot.py -v
-------------------------------------------------------------
-SM
 ============================================================"""
 import pytest
 from src.config import SPACER_LEN

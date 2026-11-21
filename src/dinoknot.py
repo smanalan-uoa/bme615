@@ -6,8 +6,8 @@ What  : Folds the gRNA against a target DNA strand, allowing
         DinoKnot is ALLELE-DEPENDENT.
 Input : gRNA spacer (DNA or RNA alphabet), target DNA 20-mer
 Output: dg_wt, dg_var, ddg  (kcal/mol; ddg = Var - WT)
-------------------------------------------------------------
-SM
+
+https://github.com/TheCOBRALab/DinoKnot
 ============================================================"""
 '''NOTE: DinoKnot is implemented in C/C++ as a command-line (CLI) app, 
 compiled for Linux. On Windows, Python uses a subprocess to launch 

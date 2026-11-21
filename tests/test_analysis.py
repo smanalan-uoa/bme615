@@ -8,15 +8,13 @@ What  : Runs every figure and table against the real guide table
         inside one figure went unnoticed for days.
         Needs no ViennaRNA: analysis only reads the CSV.
 Run   : pytest tests/test_analysis.py -v
-------------------------------------------------------------
-SM
 ============================================================"""
 import pandas as pd
 import pytest
 from pathlib import Path
 from src import analysis as A
 
-# Root path and guide CSV location for the tests
+# Path to the repository root and input data files
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = ROOT / "data" / "derived" / "guides_full.csv"
 
