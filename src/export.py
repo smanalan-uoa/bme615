@@ -2,26 +2,24 @@
 Structure export: dot-bracket files for VARNA and bpRNA
 ------------------------------------------------------------
 What  : Turns the dot-bracket columns of the finished guide table
-        into .dbn files. No folding and no thermodynamics happen
-        here. Every structure was already computed by structure.py
-        and dinoknot.py; this module only changes the container.
-Input : data/derived/guides_full.csv  (from python -m src.main)
-Output: data/derived/structures/sgrna/    one file per guide
-        data/derived/structures/complex/  _wt and _var per guide
+        into .dbn files. No folding and no thermodynamics happen here. 
+        Every structure was already computed by structure.py and 
+        dinoknot.py; this module only changes the container.
+Input : data/derived/guides_full.csv        (from python -m src.main)
+Output: data/derived/structures/sgrna/      one file per guide
+        data/derived/structures/complex/    _wt and _var per guide
         data/derived/structures/all_structures.dbn  (bpRNA batch)
 Run   : python -m src.export
-        main.py also calls export_structures() after writing the
-        CSV, so a full pipeline run drops these files as well.
+        main.py also calls export_structures() after writing the CSV, 
+        so a full pipeline run drops these files as well.
 
 https://github.com/yannponty/VARNA
 https://github.com/hendrixlab/bpRNA
-------------------------------------------------------------
-SM
 ============================================================"""
 import pandas as pd
 from .config import DERIVED
 from .dinoknot import LINKER, reverse_complement
-from .structure import full_sgrna
+from .structure import full_sgrna, subopt_structures
 
 # Directory for storing exported structure files
 STRUCTURES = DERIVED / "structures"
@@ -94,6 +92,48 @@ def export_structures(d):
 
     print(f"[dbn] {written} structures to {STRUCTURES.name}/ "
           f"({len(batch_sgrna)} sgRNA, {len(batch_complex)} complexes)")
+    
+    return written
+
+'''------------------------------------------------------------
+Export the suboptimal ensemble, one file per structure
+------------------------------------------------------------
+bpRNA annotates one structure per file, so the low-energy ensemble
+is written as a folder per guide with a numbered file per structure,
+rank 00 being the MFE. The point is the pattern across the set: a
+spacer that sits in a hairpin loop in 18 of 20 structures says
+something a single fold cannot.
+------------------------------------------------------------'''
+def export_subopt(d):
+
+    # Create the root directory for suboptimal structures if it doesn't exist
+    root = STRUCTURES / "subopt"
+    root.mkdir(parents=True, exist_ok=True)
+
+    # Counters and batch lists for tracking written structures
+    written = 0
+
+    # Iterate over each unique guide and export its suboptimal structures
+    for guide in d.Guide.dropna().unique():
+
+        # Determine the variant and create a folder for this guide's suboptimal structures
+        variant = d.loc[d.Guide == guide, "Variant"].iloc[0]
+        stem = f"{variant}_{guide}"
+        folder = root / stem
+        folder.mkdir(parents=True, exist_ok=True)
+
+        # Get the full sgRNA sequence for this guide
+        sgrna = full_sgrna(guide)
+
+        # Export each suboptimal structure for this guide
+        for rank, (structure, energy) in enumerate(subopt_structures(guide)):
+            # The energy rides in the name, so the file keeps bpRNA's three lines
+            name = f"{stem}_r{rank:02d}_{energy:.2f}"
+            if write_dbn(folder / f"r{rank:02d}.dbn", name, sgrna, structure):
+                written += 1
+
+    print(f"[dbn] {written} suboptimal structures to {STRUCTURES.name}/subopt/")
+
     return written
 
 '''------------------------------------------------------------
@@ -108,6 +148,7 @@ def main():
 
     # Export the structures for all guides in the DataFrame
     export_structures(d)
+    export_subopt(d)
 
 # Run the main function if this script is executed directly
 if __name__ == "__main__":

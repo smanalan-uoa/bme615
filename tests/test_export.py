@@ -6,15 +6,13 @@ What  : Checks that every .dbn file is well formed and that
         Pure string work, but importing export reaches structure, 
         which imports ViennaRNA, so the venv is still required.
 Run   : pytest tests/test_export.py -v
-------------------------------------------------------------
-SM
 ============================================================"""
 import pandas as pd
 import pytest
 from src import export
-from src.config import SCAFFOLD, SPACER_LEN
+from src.config import SCAFFOLD, SPACER_LEN, SUBOPT_KEEP
 from src.dinoknot import LINKER, reverse_complement
-from src.export import write_dbn, export_structures
+from src.export import write_dbn, export_structures, export_subopt
 from src.structure import full_sgrna
 
 GUIDE = "GGAGATCTCTGAAGTGAATC"
@@ -91,3 +89,49 @@ def test_batch_files_are_split_by_molecule(frame, structures):
     complexes = (structures / "all_complex.dbn").read_text()
     assert sgrna.count(">") == 1 and LINKER not in sgrna
     assert complexes.count(">") == 2 and complexes.count(LINKER) == 2
+
+'''------------------------------------------------------------
+export_subopt
+------------------------------------------------------------'''
+# bpRNA annotates one structure per file, so the ensemble is a folder per
+# guide. These tests fold for real, which is why they are the slow ones here
+@pytest.fixture
+def subopt(frame, structures):
+    export_subopt(frame)
+    return structures / "subopt" / f"testvar_{GUIDE}"
+
+# One folder per guide, named the way annotate.py splits it back apart
+def test_writes_one_folder_per_guide(subopt):
+    assert subopt.is_dir()
+    variant, guide = subopt.name.rsplit("_", 1)
+    assert (variant, guide) == ("testvar", GUIDE)
+
+# annotate.py reads the rank out of the stem with int(dbn.stem[1:]), so a
+# different naming scheme would make it fail on every file
+def test_filenames_are_the_rank_annotate_expects(subopt):
+    names = sorted(p.name for p in subopt.glob("*.dbn"))
+    assert names
+    assert names == [f"r{rank:02d}.dbn" for rank in range(len(names))]
+
+# The window can return hundreds of structures; only SUBOPT_KEEP are written
+def test_keeps_no_more_than_the_configured_number(subopt):
+    assert 0 < len(list(subopt.glob("*.dbn"))) <= SUBOPT_KEEP
+
+# Rank 00 must be the MFE, because every downstream comparison is against it
+def test_rank_zero_is_the_lowest_energy(subopt):
+    # The energy rides in the name line, as the last underscore-separated field
+    energies = {}
+    for path in sorted(subopt.glob("*.dbn")):
+        name = path.read_text().splitlines()[0]
+        energies[int(path.stem[1:])] = float(name.rsplit("_", 1)[1])
+
+    by_rank = [energies[rank] for rank in sorted(energies)]
+    assert by_rank[0] == min(by_rank)
+    assert by_rank == sorted(by_rank)
+
+# The sgRNA folds alone here, so no linker may appear in these files
+def test_subopt_files_hold_the_sgrna_alone(subopt):
+    for path in sorted(subopt.glob("*.dbn")):
+        name, sequence, structure = path.read_text().splitlines()
+        assert LINKER not in sequence
+        assert len(sequence) == len(structure) == SGRNA_LEN

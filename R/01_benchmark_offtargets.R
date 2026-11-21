@@ -8,8 +8,6 @@
 # Output: data/derived/AUC_comparison.csv, mismatch_number.csv,
 #         mismatch_position.csv, mismatch_identity.csv,
 #         paired_scores.csv, AUC_comparison.pdf
-# ------------------------------------------------------------
-# QA
 # ============================================================
 # rm(list = ls())
 

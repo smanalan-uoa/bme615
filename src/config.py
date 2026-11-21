@@ -5,8 +5,6 @@ What  : Single source of paths and constants (SpCas9 scaffold,
         spacer length, and the position convention).
 Input : none
 Output: none (importable constants)
-------------------------------------------------------------
-SM
 ============================================================"""
 from pathlib import Path
 

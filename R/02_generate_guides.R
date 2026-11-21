@@ -6,8 +6,6 @@
 #         wild-type allele, and ranks by the difference
 # Input : 200-bp wild-type windows, hg19 (inline; see coordinates)
 # Output: data/derived/guide_comparison.csv
-# ------------------------------------------------------------
-# QA
 # ============================================================
 
 # # ALLELE-SPECIFIC CRISPR GUIDE ANALYSIS

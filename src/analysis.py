@@ -8,8 +8,6 @@ Input : data/derived/guides_full.csv  (from python -m src.main)
 Output: data/derived/figures/
         data/derived/analysis/
 Run   : python -m src.analysis
-------------------------------------------------------------
-SM
 ============================================================"""
 import matplotlib
 # Render to file, never to a window
@@ -33,8 +31,14 @@ TABLES = DERIVED / "analysis"
 SCORERS = ["MIT_WT", "CFD_WT", "CCTop_WT", "elevation"]
 
 # Structural measures for guides
+# mfe_sgrna is left out on purpose: it correlates with dG_open at -0.98, so
+# including both reports one signal twice. It stays in the guide table as 
+# the energy of the structure we export for drawing. acc_spread is left out too:
+# it measures how wide a guide's ensemble is, which is a property of the molecule 
+# rather than a predictor of discrimination, and it is reported per guide in 
+# ensemble_vs_mfe.csv where that is what it is for
 STRUCTURAL = ["dG_open", "spacer_unpaired", "paired_to_scaffold", "paired_to_spacer",
-              "mfe_sgrna", "acc_spread", "bound_wt", "bound_var", "ddg"]
+              "bound_wt", "bound_var", "ddg"]
 
 '''------------------------------------------------------------
 Figure setup
@@ -224,6 +228,7 @@ with the MFE structure.
 ------------------------------------------------------------'''
 def write_tables(d):
 
+    # Ensure the directory for summary tables exists before writing any files
     TABLES.mkdir(parents=True, exist_ok=True)
 
     # Everything against everything, pooled
@@ -287,7 +292,9 @@ def write_tables(d):
     spread["ensemble_beats_mfe"] = d.acc_better_than_mfe > 0
     spread.sort_values("acc_better_than_mfe", ascending=False).to_csv(TABLES / "ensemble_vs_mfe.csv", index=False)
 
+    # Count how many guides have an ensemble that beats the MFE structure
     beats = int((d.acc_better_than_mfe > 0).sum())
+
     print(f"[tbl] 4 tables to {TABLES.name}/ "
           f"(ensemble beats the MFE in {beats} of {len(d)} guides)")
 

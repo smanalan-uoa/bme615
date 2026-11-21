@@ -7,18 +7,14 @@ What  : Recomputes MIT and CCTop from the published constants and
         reproducibility result for the report, not a unit test of
         project code: there is no Python scoring module.
 Run   : pytest tests/test_scoring_reference.py -v
-------------------------------------------------------------
-SM
 ============================================================"""
 import pandas as pd
 import pytest
 from pathlib import Path
 
-# Path to the repository root
+# Path to the repository root and input data files
 ROOT = Path(__file__).resolve().parents[1]
-# Paths to input data files
 GUIDES = ROOT / "data" / "derived" / "guide_comparison.csv"
-# Path to the CFD weights file
 CFD_WEIGHTS = ROOT / "data" / "raw" / "cfd_weights.csv"
 
 # data/derived is gitignored, so a fresh clone has no guide table yet
