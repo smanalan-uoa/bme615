@@ -32,11 +32,13 @@ COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
 # Float comparison threshold; the real agreement is nearer 1e-9
 TOLERANCE = 1e-6
 
+
 # Fixtures for the guide tables
 @pytest.fixture(scope="module")
 def guides():
     # The R output under test
     return pd.read_csv(GUIDES)
+
 
 # Fixture for the CFD table
 @pytest.fixture(scope="module")
@@ -50,13 +52,17 @@ def cfd_table():
     return {(str(k), int(r["Position"])): float(r["Percent-Active"])
             for k, r in table.iterrows()}
 
+
 '''------------------------------------------------------------
 The published formulas, implemented independently of src/
 ------------------------------------------------------------'''
+
+
 # Extract mismatch positions from a CSV row
 def positions(row):
     # "17" or "19,20" in the CSV becomes [17] or [19, 20]
     return [int(p) for p in str(row.Mismatch_Positions).split(",")]
+
 
 # MIT score for a set of mismatch positions
 def mit(pos):
@@ -78,6 +84,7 @@ def mit(pos):
     # Term 3: 1/n^2 penalty for the number of mismatches, then scaled to 0-100
     return term1 * term2 / n ** 2 * 100
 
+
 # CFD score for a set of mismatch positions
 def cfd(guide, target, pos, table):
 
@@ -87,7 +94,7 @@ def cfd(guide, target, pos, table):
 
         # RNA base: the guide base, with T written as U
         rna = guide[p - 1].replace("T", "U")
-        
+
         # DNA base: the COMPLEMENT of the stored base; the guide pairs with
         # the target strand, but WT_Target stores the protospacer strand,
         # which runs in the same sense as the guide
@@ -99,16 +106,20 @@ def cfd(guide, target, pos, table):
     # Return the final CFD score after considering all mismatches
     return score
 
+
 # CCTop score for a set of mismatch positions
 def cctop(pos):
     # Each mismatch costs 1.2^position, so PAM-proximal ones dominate
     return -sum(1.2 ** p for p in pos)
+
 
 '''------------------------------------------------------------
 The annotation columns describe the sequences they came from
 Without these, the score tests could feed a wrong column into both
 sides of the comparison and still agree.
 ------------------------------------------------------------'''
+
+
 # Mismatch_Positions must match a direct comparison of the two sequences
 def test_mismatch_positions_match_the_sequences(guides):
 
@@ -118,6 +129,7 @@ def test_mismatch_positions_match_the_sequences(guides):
         found = [i + 1 for i in range(20) if r.Guide[i] != r.WT_Target[i]]
         # The message is the guide, so a failure says which row broke
         assert found == positions(r), r.Guide
+
 
 # Mismatch_Identity is written by R as wild-type base first, then variant
 def test_mismatch_identity_is_wild_type_then_variant(guides):
@@ -130,21 +142,26 @@ def test_mismatch_identity_is_wild_type_then_variant(guides):
         # The expected string should match the Mismatch_Identity column in the guide DataFrame
         assert expect == r.Mismatch_Identity, r.Guide
 
+
 '''------------------------------------------------------------
 The scores match the published formulas
 Each reports the worst disagreement across all rows, since for a
 numeric check the magnitude is more useful than the row number.
 ------------------------------------------------------------'''
+
+
 # MIT: position weights, spacing, and mismatch count (Hsu 2013)
 def test_mit_matches_hsu_zhang(guides):
     worst = max(abs(mit(positions(r)) - r.MIT_WT) for _, r in guides.iterrows())
     assert worst < TOLERANCE, "worst MIT difference %.3e" % worst
+
 
 # CFD: product of measured per-mismatch activity weights (Doench 2016)
 def test_cfd_matches_doench_table(guides, cfd_table):
     worst = max(abs(cfd(r.Guide, r.WT_Target, positions(r), cfd_table) - r.CFD_WT)
                 for _, r in guides.iterrows())
     assert worst < TOLERANCE, "worst CFD difference %.3e" % worst
+
 
 # CCTop: -sum(1.2^position) (Stemmer 2015)
 def test_cctop_matches_stemmer(guides):

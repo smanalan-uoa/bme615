@@ -44,7 +44,7 @@ Spacer: The first 20 bases, the targeting half.
 - Design a different one for every target.
 - Matches the protospacer in the target DNA (20 bases of DNA next to NGG PAM).
 - Base pairs with the target strand, which is what puts Cas9 at that spot.
-- Where mismatches live, and all MIT, CFD, and Elevation ever see.
+- Where mismatches live, and all MIT, CFD, and CCTop ever see.
 
 Scaffold: The remaining ~76 bases, the structural half.
 - Identical in every SpCas9 experiment; never changed.
@@ -55,7 +55,7 @@ Scaffold: The remaining ~76 bases, the structural half.
 NOTE: RNA folding and suboptimal structures
 
 RNA folding: The sgRNA is one continuous, single-stranded RNA molecule.
-- The spacer and scaffold are physically attached, so the RNA can fold back on itself 
+- The spacer and scaffold are physically attached, so the RNA can fold back on itself
 and form base pairs between regions of the spacer and scaffold, or within either region.
 - These interactions can affect how accessible the spacer is for binding to the target DNA.
 
@@ -68,4 +68,6 @@ NOTE: Position convention for the sgRNA sequence
 
 Position convention: 1 = PAM-DISTAL, 20 = PAM-PROXIMAL
 Every module (.py file) uses this. Do not flip it.
+
+
 '''

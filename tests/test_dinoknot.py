@@ -13,10 +13,12 @@ from src.dinoknot import COMPLEMENT, reverse_complement
 # Skip the whole file rather than fail when DinoKnot isn't built
 pytestmark = pytest.mark.skipif(not is_available(), reason="DinoKnot not built.")
 
+
 # Helper function: introduce a single mismatch at a given position
 def mutate(seq, pos):
     # Flip one base to its complement, creating a mismatch
     return seq[:pos] + COMPLEMENT[seq[pos]] + seq[pos + 1:]
+
 
 '''------------------------------------------------------------
 Minimum interaction free energy of a gRNA-target duplex:
@@ -24,6 +26,7 @@ one guide against one target
 ------------------------------------------------------------'''
 # Test protospacer sequence
 PROTOSPACER = "GGAGATCTCTGAAGTGAATC"
+
 
 # Fold once, share across tests
 @pytest.fixture(scope="module")
@@ -36,9 +39,11 @@ def energies():
             "one": duplex_energy(PROTOSPACER, one),
             "three": duplex_energy(PROTOSPACER, three)}
 
+
 # Does the perfect match have a negative energy?
 def test_perfect_match_is_favourable(energies):
     assert energies["perfect"] < 0
+
 
 # Does the measured energy increase with mismatches?
 def test_mismatches_weaken_binding(energies):
@@ -46,16 +51,19 @@ def test_mismatches_weaken_binding(energies):
     # this catches swapped arguments or bad parsing
     assert energies["perfect"] < energies["one"] < energies["three"]
 
+
 # Same input, same answer?
 def test_deterministic():
     target = reverse_complement(PROTOSPACER)
     assert duplex_energy(PROTOSPACER, target) == duplex_energy(PROTOSPACER, target)
+
 
 # A guide DNA or RNA is the same molecule
 def test_dna_and_rna_input_are_the_same_molecule():
     target = reverse_complement(PROTOSPACER)
     assert (duplex_energy(PROTOSPACER, target)
             == duplex_energy(PROTOSPACER.replace("T", "U"), target))
+
 
 # The scaffold contributes to the energy in a non-trivial way
 def test_scaffold_is_not_a_constant_offset():
@@ -66,6 +74,7 @@ def test_scaffold_is_not_a_constant_offset():
     assert (duplex_energy(PROTOSPACER, target, use_scaffold=True)
             != duplex_energy(PROTOSPACER, target, use_scaffold=False))
 
+
 '''------------------------------------------------------------
 Allele discrimination: gRNA binding to wild-type vs variant target:
 same guide against against two targets (both alleles)
@@ -75,12 +84,14 @@ VAR_PROTOSPACER = mutate(WT_PROTOSPACER, 9)      # variant allele, 1 SNV
 VARIANT_GUIDE = VAR_PROTOSPACER                  # guide designed on the variant
 
 WT_TARGET = reverse_complement(WT_PROTOSPACER)   # 1 mismatch vs the guide
-VAR_TARGET = reverse_complement(VAR_PROTOSPACER) # perfect match
+VAR_TARGET = reverse_complement(VAR_PROTOSPACER)  # perfect match
+
 
 # Compute the allele discrimination once and reuse across tests
 @pytest.fixture(scope="module")
 def discrimination():
     return allele_discrimination(VARIANT_GUIDE, WT_TARGET, VAR_TARGET)
+
 
 # Are the energies and the delta returned?
 def test_returns_both_energies_and_the_delta(discrimination):
@@ -93,9 +104,11 @@ def test_returns_a_structure_per_allele(discrimination):
         assert discrimination[f"structure_{side}"]
         assert discrimination[f"n_subopt_{side}"] >= 1
 
+
 # Is the delta Var - WT?
 def test_ddg_follows_the_readme_convention(discrimination):
     assert discrimination["ddg"] == discrimination["dg_var"] - discrimination["dg_wt"]
+
 
 # The variant guide should prefer the variant target over the wild-type target
 def test_variant_guide_prefers_the_variant(discrimination):
@@ -106,6 +119,8 @@ def test_variant_guide_prefers_the_variant(discrimination):
 '''------------------------------------------------------------
 Reading the structures out of DinoKnot's output
 ------------------------------------------------------------'''
+
+
 # Every spacer base does exactly one of four things, so they must total 20
 def test_spacer_classification_accounts_for_every_base(discrimination):
     for side in ("wt", "var"):
