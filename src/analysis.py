@@ -251,7 +251,10 @@ def write_tables(d):
     pd.DataFrame(rows).to_csv(TABLES / "correlations_within_variant.csv", index=False)
 
     rank = d.copy()
-    rank["ddg_rank"] = rank.groupby("Variant").ddg.round(2).rank(method="min")
+
+    # Round before ranking, so candidates that differ only by float noise at the
+    # fifteenth decimal share a rank instead of being split into separate ones
+    rank["ddg_rank"] = rank.ddg.round(2).groupby(rank.Variant).rank(method="min")
     rank["binds_wt_fully"] = rank.bound_wt >= SPACER_LEN
 
     keep = ["Variant", "Guide", "ddg", "ddg_rank", "dG_open", "bound_wt", "bound_var",
