@@ -7,7 +7,7 @@ Run   : pytest tests/test_dinoknot.py -v
 ============================================================"""
 import pytest
 from src.config import SPACER_LEN
-from src.dinoknot import is_available, duplex_energy, duplex_detail, allele_discrimination, pair_table, classify_spacer
+from src.dinoknot import is_available, duplex_energy, duplex_detail, allele_discrimination
 from src.dinoknot import COMPLEMENT, reverse_complement
 
 # Skip the whole file rather than fail when DinoKnot isn't built
@@ -133,14 +133,3 @@ def test_spacer_classification_accounts_for_every_base(discrimination):
 def test_perfect_match_binds_the_whole_spacer(discrimination):
     assert discrimination["bound_var"] == SPACER_LEN
 
-
-# Brackets of different kinds cross in a pseudoknot, which is the point
-def test_pair_table_handles_crossing_brackets():
-    pairs = pair_table("((([[[)))]]]")
-    assert pairs[0] == 8 and pairs[3] == 11
-
-
-# Unbalanced input is a parsing failure, not a silent wrong answer
-def test_pair_table_rejects_unbalanced_structures():
-    with pytest.raises(ValueError):
-        pair_table("(((")

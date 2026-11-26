@@ -7,8 +7,6 @@ What  : Reads the finished guide table and produces everything
 Input : data/derived/guides_full.csv  (from python -m src.main)
 Output: data/derived/figures/
         data/derived/analysis/
-Note  : the PRISM pseudoknot control and its cross-model comparison
-        live outside the pipeline, in appendix/prism.py
 Run   : python -m src.analysis
 ============================================================"""
 import matplotlib

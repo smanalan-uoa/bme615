@@ -16,7 +16,10 @@ S. Manalang, Q. Alsharif
 - `src/`          : Python: ViennaRNA, DinoKnot, pipeline (SM)
 - `R/`            : R: MIT / CFD / CCTop scoring, guide generation (QA)
 - `docs/`         : setup guides
-- `tests/`        : pytest
+- `tests/`        : pytest, pipeline only
+- `archive/`      : methods run and then left out, with their own results
+                    and tests; nothing in `src/` or `R/` imports it
+- `docker/`       : build context for the Elevation container (`archive/`)
 
 Both R scripts and the Python pipeline use paths relative to the repository root, 
 so run everything from there.
@@ -112,8 +115,12 @@ Rscript R/01_benchmark_offtargets.R # -> AUC and stratified comparisons
 python -m src.main                  # -> data/derived/guides_full.csv
 python -m src.annotate              # -> bpRNA annotation of the ensemble
 python -m src.analysis              # -> figures and summary tables
-pytest -v                           # test suite
+python -m pytest                    # pipeline test suite
 ```
+
+`pytest.ini` sets `testpaths = tests`, so the default run covers the pipeline
+only. The archived methods have their own tests, run with `python -m pytest
+archive`. See `archive/README.md`.
 
 `src/main.py` loads the guide table, adds ViennaRNA structure and DinoKnot
 allele discrimination, then cross-checks the R scoring. It
@@ -150,6 +157,7 @@ aimed at, so these are one value per guide.
 | `paired_to_scaffold` | how much of the spacer the scaffold holds |
 | `paired_to_spacer` | how much the spacer holds itself |
 | `acc_mfe_structure` | accessibility in that one structure |
+| `acc_min`, `acc_max` | the least and most accessible of the 20 lowest-energy structures |
 | `acc_spread` | how far accessibility varies across the 20 lowest-energy structures |
 | `acc_better_than_mfe` | share of those 20 leaving the spacer freer than the MFE one |
 
@@ -167,9 +175,82 @@ Allele-dependent: two folds per guide, one against each allele.
 | `dg_wt` | guide bound to the wild-type target |
 | `dg_var` | guide bound to the variant target |
 | `ddg` | `dg_var - dg_wt`; negative means the guide prefers the variant |
+| `bound_wt`, `bound_var` | spacer bases paired to the target, out of 20 |
+| `scaffolded_wt`, `scaffolded_var` | spacer bases the scaffold held instead |
+| `self_wt`, `self_var` | spacer bases paired inside the spacer |
+| `free_wt`, `free_var` | spacer bases left with no partner |
+| `structure_wt`, `structure_var` | the two complexes in dot-bracket, for drawing |
+| `n_subopt_wt`, `n_subopt_var` | how many structures the search returned |
+| `subopt_range_wt`, `subopt_range_var` | energy spread of that returned set |
+
+The four counts sum to 20 for each allele. `bound_var` below 20 means the
+spacer failed to pair fully even against a perfectly matched target, which is
+a structural failure the mismatch scorers cannot see.
 
 Targets are reverse-complemented before folding, since the table stores them
 on the protospacer strand but the guide pairs with the other strand.
+
+### Written by `src/export.py`
+
+Run as the last step of `src/main.py`, not separately.
+
+```
+data/derived/structures/
+  sgrna/                       17 folded sgRNAs, one .dbn each
+  complex/                     34 DinoKnot complexes, one .dbn per guide per allele
+  subopt/<variant>_<guide>/    r00.dbn to r19.dbn, the 20 structures behind acc_*
+  <variant>_<guide>_all.dbn    the same 20 records in one file
+```
+
+Nothing refolds here. The suboptimal files are the exact structures
+`subopt_spread()` already measured, which is what lets the bpRNA stage
+describe the same ensemble the `acc_*` columns summarise.
+
+### Written by `src/annotate.py` (bpRNA)
+
+Runs bpRNA over the 340 suboptimal structures above, so every number here is
+a pattern across a guide's 20 structures rather than a property of one fold.
+
+| file | contents |
+| --- | --- |
+| `analysis/bprna_per_structure.csv` | 340 rows, one per structure |
+| `analysis/bprna_per_guide.csv` | 17 rows, the per-structure values averaged |
+
+| column | meaning |
+| --- | --- |
+| `spacer_context` | bpRNA's 20-letter annotation of the spacer |
+| `pam_proximal` | the same for spacer positions 18 to 20 |
+| `frac_S` | share of the spacer in a stem, the only paired class |
+| `frac_E`, `frac_H`, `frac_I`, `frac_B`, `frac_M`, `frac_X` | the unpaired classes |
+| `pam_end_stem_free` | share of the 20 structures leaving positions 18 to 20 out of a stem |
+
+The `frac_*` columns are named after whatever letters bpRNA emits, not after
+names chosen here, so check them against bpRNA's own documentation before
+quoting them. `S` and `E` carry nearly all the weight in this dataset; `M` and
+`X` never exceed 0.05.
+
+`pam_end_stem_free` is the one with a functional reading, since Cas9 needs the
+PAM-proximal end free to initiate.
+
+### Written by `src/analysis.py`
+
+| file | contents |
+| --- | --- |
+| `analysis/correlations_pooled.csv` | every measure against every other, all 17 guides |
+| `analysis/correlations_within_variant.csv` | the same inside each variant, skipping variants with fewer than 3 guides |
+| `analysis/guide_ranking.csv` | guides ranked by `ddg` within their variant, with `binds_wt_fully` |
+| `analysis/ensemble_vs_mfe.csv` | what relying on the MFE structure alone would have cost per guide |
+| `analysis/bprna_context_per_guide.csv` | distinct spacer contexts per guide, and the share matching its own MFE |
+| `analysis/bprna_context_summary.csv` | the same, summarised across the set |
+| `figures/01_decision_test.png` | `ddg` against CFD, guides sharing a CFD score joined and labelled |
+| `figures/02_two_axes_by_variant.png` | `dG_open` against `ddg`, one panel per variant |
+| `figures/03_correlation_matrix.png` | pooled Pearson r across scorers and structural measures |
+
+The two bpRNA context files are written only when `src/annotate.py` has run;
+the stage prints a message and skips rather than failing.
+
+`ddg` is rounded before ranking, so guides differing only by float noise share
+a rank instead of being split into separate ones.
 
 ### A note on analysis
 

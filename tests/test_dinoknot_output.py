@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from src import dinoknot
 from src.config import SPACER_LEN
-from src.dinoknot import LINKER, parse_output, allele_discrimination
+from src.dinoknot import LINKER, pair_table, parse_output, allele_discrimination
 
 GUIDE = "GGAGATCTCTGAAGTGAATC"
 WT = "AAGGATGCCCCGCCGACGCC"
@@ -141,3 +141,15 @@ def test_a_failure_does_not_lose_the_row(monkeypatch, frame):
     out = dinoknot.add_dinoknot(frame)
     assert len(out) == 1
     assert pd.isna(out.ddg.iloc[0])
+
+
+# Brackets of different kinds cross in a pseudoknot, which is the point
+def test_pair_table_handles_crossing_brackets():
+    pairs = pair_table("((([[[)))]]]")
+    assert pairs[0] == 8 and pairs[3] == 11
+
+
+# Unbalanced input is a parsing failure, not a silent wrong answer
+def test_pair_table_rejects_unbalanced_structures():
+    with pytest.raises(ValueError):
+        pair_table("(((")

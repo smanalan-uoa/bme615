@@ -5,7 +5,7 @@ What  : Checks the output parsing and the conditioning logic.
         PRISM itself is never invoked: its output is text, so a
         fixture stands in for it, and the three-run comparison
         is tested by substituting run_prism.
-Run   : pytest tests/test_prism.py -v
+Run   : pytest archive/tests/test_prism.py -v
         Needs ViennaRNA for the cross-model check, which re-folds
         each guide on PRISM's own core.
 ------------------------------------------------------------
@@ -14,8 +14,8 @@ SM
 import pandas as pd
 import pytest
 
-from appendix import prism
-from appendix.prism import (compare_structures, pair_table, parse_output,
+from archive import prism
+from archive.prism import (compare_structures, pair_table, parse_output,
                             pseudoknot_cost, run_prism, split_line)
 
 GUIDE = "GGAGATCTCTGAAGTGAATC"

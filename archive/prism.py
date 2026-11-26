@@ -10,9 +10,9 @@ What  : Measures what ViennaRNA's inability to represent
         The gap between the last two is what pseudoknots are
         worth for that guide.
 Input : data/derived/guides_full.csv
-Output: data/derived/analysis/prism_pseudoknot.csv
-        data/derived/analysis/prism_vs_vienna.csv
-Run   : python -m appendix.prism
+Output: archive/results/prism_pseudoknot.csv
+        archive/results/prism_vs_vienna.csv
+Run   : python -m archive.prism
 
 https://github.com/TheCOBRALab/PRISM
 ------------------------------------------------------------
@@ -35,6 +35,7 @@ off an unrestricted run and then supplied explicitly to both.
 
 
 import os
+import pathlib
 import platform
 import re
 import subprocess
@@ -50,7 +51,9 @@ PRISM_DIR = os.environ.get("PRISM_DIR", "~/PRISM")
 # True when the project's Python is on Windows and the binary is not
 ON_WINDOWS = platform.system() == "Windows"
 
-TABLES = DERIVED / "analysis"
+# Archive results stay beside this module, never in data/derived, so the
+# pipeline's own output folder holds only what the pipeline produced
+TABLES = pathlib.Path(__file__).resolve().parent / "results"
 
 # Guards the shell string built for WSL
 VALID_SEQUENCE = re.compile(r"^[ACGUT]+$")
