@@ -1,0 +1,10 @@
+statistic,value
+guides,17.0
+PAM-proximal end never free,7.0
+PAM-proximal end free in 30% of structures or fewer,11.0
+PAM-proximal end free in 80% of structures or more,6.0
+"widest gap, lower edge",0.3
+"widest gap, upper edge",0.8
+"distinct spacer contexts per guide, fewest",6.0
+"distinct spacer contexts per guide, most",11.0
+structures sharing their own MFE context,0.341

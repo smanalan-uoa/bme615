@@ -283,6 +283,75 @@ def write_tables(d):
 
 
 '''------------------------------------------------------------
+Structural context from bpRNA
+------------------------------------------------------------'''
+# Written by src.annotate, so this step is skipped when bpRNA has not run
+PER_STRUCTURE = TABLES / "bprna_per_structure.csv"
+PER_GUIDE = TABLES / "bprna_per_guide.csv"
+
+
+def bprna_context():
+    """Descriptive summaries of the bpRNA annotation.
+
+    Reduces the two tables src.annotate wrote to the figures the report
+    cites: how often a guide's PAM-proximal end is free of a stem, how many
+    distinct spacer contexts it adopts across its retained structures, and
+    how often a structure shares the context of its own MFE structure. No
+    correlations are computed here, because bpRNA is used to describe what
+    the spacer sits in rather than to predict allele preference.
+    """
+
+    # bpRNA is optional, so say why nothing was written rather than failing
+    if not (PER_STRUCTURE.exists() and PER_GUIDE.exists()):
+        print(f"[ctx] {PER_STRUCTURE.name} not present; run python -m src.annotate")
+        return 0
+
+    per_structure = pd.read_csv(PER_STRUCTURE)
+    per_guide = pd.read_csv(PER_GUIDE)
+    key = ["Variant", "Guide"]
+
+    # Rank 0 is the MFE structure, so its context is the one the others are compared with
+    mfe = (per_structure[per_structure["rank"] == 0][key + ["spacer_context"]]
+           .rename(columns={"spacer_context": "mfe_context"}))
+    joined = per_structure.merge(mfe, on=key, how="left")
+    joined["matches_mfe"] = joined.spacer_context == joined.mfe_context
+
+    # Per guide: how varied its contexts are, and how often they match the MFE one
+    counted = (joined.groupby(key)
+               .agg(n_structures=("rank", "size"),
+                    n_contexts=("spacer_context", "nunique"),
+                    frac_matching_mfe=("matches_mfe", "mean"))
+               .round(3).reset_index())
+
+    context = (per_guide[key + ["pam_end_stem_free"]]
+               .merge(counted, on=key)
+               .sort_values(key))
+    context.to_csv(TABLES / "bprna_context_per_guide.csv", index=False)
+
+    # The report calls the PAM-proximal measure near-binary, so record the gap
+    # that claim rests on rather than asserting it
+    pam = context.pam_end_stem_free.sort_values().to_numpy()
+    widest = int((pam[1:] - pam[:-1]).argmax())
+
+    rows = [("guides", len(context)),
+            ("PAM-proximal end never free", int((pam == 0).sum())),
+            ("PAM-proximal end free in 30% of structures or fewer", int((pam <= 0.30).sum())),
+            ("PAM-proximal end free in 80% of structures or more", int((pam >= 0.80).sum())),
+            ("widest gap, lower edge", pam[widest]),
+            ("widest gap, upper edge", pam[widest + 1]),
+            ("distinct spacer contexts per guide, fewest", int(context.n_contexts.min())),
+            ("distinct spacer contexts per guide, most", int(context.n_contexts.max())),
+            ("structures sharing their own MFE context", round(float(joined.matches_mfe.mean()), 3))]
+    pd.DataFrame(rows, columns=["statistic", "value"]).to_csv(
+        TABLES / "bprna_context_summary.csv", index=False)
+
+    print(f"[ctx] 2 tables to {TABLES.name}/ "
+          f"({context.n_contexts.min()} to {context.n_contexts.max()} contexts per guide, "
+          f"{joined.matches_mfe.mean():.1%} match their MFE)")
+
+    return len(context)
+
+'''------------------------------------------------------------
 Entry point
 ------------------------------------------------------------'''
 
@@ -303,6 +372,9 @@ def main():
     figure_two_axes(d)
     figure_correlations(d)
     write_tables(d)
+
+    # bpRNA is annotated separately, so its summaries are written last
+    bprna_context()
 
 
 if __name__ == "__main__":
