@@ -8,3 +8,16 @@ PAM-proximal end free in 80% of structures or more,6.0
 "distinct spacer contexts per guide, fewest",6.0
 "distinct spacer contexts per guide, most",11.0
 structures sharing their own MFE context,0.341
+"spacer in a stem, median fraction",0.435
+"spacer in an end region, median fraction",0.272
+"spacer in an internal loop, median fraction",0.135
+guides whose largest element is the stem,13.0
+guides with no hairpin anywhere in the spacer,10.0
+largest hairpin fraction in the set,0.3
+"positions 1 to 10 in a stem, mean share",0.309
+"positions 11 to 20 in a stem, mean share",0.586
+"position 18 in a stem, share",0.547
+"position 19 in a stem, share",0.391
+"position 20 in a stem, share",0.356
+"position 1 in an end region, share",0.821
+"position 20 in an internal loop, share",0.565
