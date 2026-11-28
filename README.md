@@ -241,13 +241,15 @@ PAM-proximal end free to initiate.
 | `analysis/guide_ranking.csv` | guides ranked by `ddg` within their variant, with `binds_wt_fully` |
 | `analysis/ensemble_vs_mfe.csv` | what relying on the MFE structure alone would have cost per guide |
 | `analysis/bprna_context_per_guide.csv` | distinct spacer contexts per guide, and the share matching its own MFE |
-| `analysis/bprna_context_summary.csv` | the same, summarised across the set |
+| `analysis/bprna_context_summary.csv` | the same summarised across the set, plus the spacer context and per-position shares behind figures 04 and 05 |
 | `figures/01_decision_test.png` | `ddg` against CFD, guides sharing a CFD score joined and labelled |
 | `figures/02_two_axes_by_variant.png` | `dG_open` against `ddg`, one panel per variant |
 | `figures/03_correlation_matrix.png` | pooled Pearson r across scorers and structural measures |
+| `figures/04_spacer_context.png` | what the spacer sits in, per guide: the bpRNA elements stacked, ordered by stem fraction |
+| `figures/05_spacer_position.png` | the same elements by spacer position, pooled across the 340 structures, with the PAM-proximal window shaded |
 
-The two bpRNA context files are written only when `src/annotate.py` has run;
-the stage prints a message and skips rather than failing.
+The two bpRNA context files and figures 04 and 05 are written only when
+`src/annotate.py` has run; the stage prints a message and skips rather than failing.
 
 `ddg` is rounded before ranking, so guides differing only by float noise share
 a rank instead of being split into separate ones.

@@ -9,6 +9,7 @@ import pytest
 from src.config import SPACER_LEN
 from src.dinoknot import is_available, duplex_energy, duplex_detail, allele_discrimination
 from src.dinoknot import COMPLEMENT, reverse_complement
+from src.structure import full_sgrna
 
 # Skip the whole file rather than fail when DinoKnot isn't built
 pytestmark = pytest.mark.skipif(not is_available(), reason="DinoKnot not built.")
@@ -65,14 +66,17 @@ def test_dna_and_rna_input_are_the_same_molecule():
             == duplex_energy(PROTOSPACER.replace("T", "U"), target))
 
 
-# The scaffold contributes to the energy in a non-trivial way
-def test_scaffold_is_not_a_constant_offset():
-    """Documents why use_scaffold defaults to True — omitting the scaffold
-    is not a harmless simplification. See exp_dinoknot_inputs.py."""
-    target = reverse_complement(PROTOSPACER)
+# The whole sgRNA is folded, not the spacer alone
+def test_the_whole_sgrna_is_folded():
+    """Documents that the scaffold reaches DinoKnot with the spacer. Leaving it
+    out removes the competition for the spacer and is not a harmless
+    simplification, so the complex is at least as long as the sgRNA plus the
+    target. A spacer-only guide fails this by 71 nt."""
 
-    assert (duplex_energy(PROTOSPACER, target, use_scaffold=True)
-            != duplex_energy(PROTOSPACER, target, use_scaffold=False))
+    target = reverse_complement(PROTOSPACER)
+    detail = duplex_detail(PROTOSPACER, target)
+
+    assert len(detail["structure"]) >= len(full_sgrna(PROTOSPACER)) + len(target)
 
 
 '''------------------------------------------------------------

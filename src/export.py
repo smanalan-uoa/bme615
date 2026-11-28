@@ -1,10 +1,9 @@
 """============================================================
-Structure export: dot-bracket files for VARNA and bpRNA
+Structure Export: Dot-Bracket Files for bpRNA
 ------------------------------------------------------------
 What  : Turns the dot-bracket columns of the finished guide table
         into .dbn files. No folding and no thermodynamics happen here.
-        Every structure was already computed by structure.py and
-        dinoknot.py; this module only changes the container.
+        Every structure has been computed by structure.py and dinoknot.py.
 Input : data/derived/guides_full.csv        (from python -m src.main)
 Output: data/derived/structures/sgrna/      one file per guide
         data/derived/structures/complex/    _wt and _var per guide
@@ -13,19 +12,21 @@ Run   : python -m src.export
         main.py also calls export_structures() after writing the CSV,
         so a full pipeline run drops these files as well.
 
-https://github.com/yannponty/VARNA
 https://github.com/hendrixlab/bpRNA
 ============================================================"""
+
+
 import pandas as pd
 from .config import DERIVED
 from .dinoknot import LINKER, reverse_complement
 from .structure import full_sgrna, subopt_structures
 
+# Output directories for exported structures
 STRUCTURES = DERIVED / "structures"
 
 
 '''------------------------------------------------------------
-Writing dot-bracket files
+Writing Dot-Bracket Files
 ------------------------------------------------------------'''
 
 
@@ -37,8 +38,11 @@ def write_dbn(path, name, sequence, structure):
     skipped rather than producing a malformed file.
     """
 
+    # Skip missing or invalid structures rather than writing an incomplete file
     if not isinstance(structure, str) or not structure:
         return False
+
+    # Write the record in FASTA-style format: name, sequence, and dot-bracket structure
     with open(path, "w") as handle:
         handle.write(f">{name}\n{sequence}\n{structure}\n")
 
@@ -66,28 +70,41 @@ def export_structures(d):
 
         stem = f"{r.Variant}_{r.Guide}"
 
-        # The sgRNA folded on its own: 96 nt, no linker, reads cleanly anywhere
+        # Export the full sgRNA folded independently, without a target or linker
         sgrna = full_sgrna(r.Guide)
-        if write_dbn(sgrna_dir / f"{stem}.dbn", f"{stem}_sgrna", sgrna, r.sgrna_structure):
+        if write_dbn(
+            sgrna_dir / f"{stem}.dbn",
+            f"{stem}_sgrna",
+            sgrna,
+            r.sgrna_structure
+        ):
             batch_sgrna.append((f"{stem}_sgrna", sgrna, r.sgrna_structure))
             written += 1
 
-        # The two complexes: guide, linker, then the strand the guide binds
+        # Export the WT and variant complexes using the full sgRNA and complementary target strand
         for side, target in (("wt", r.WT_Target), ("var", r.Var_Target)):
             structure = r.get(f"structure_{side}")
             sequence = sgrna + LINKER + reverse_complement(target)
-            if write_dbn(complex_dir / f"{stem}_{side}.dbn",
-                         f"{stem}_{side}", sequence, structure):
+
+            if write_dbn(
+                complex_dir / f"{stem}_{side}.dbn",
+                f"{stem}_{side}",
+                sequence,
+                structure
+            ):
                 batch_complex.append((f"{stem}_{side}", sequence, structure))
                 written += 1
 
-    # Write the combined files for all sgRNA and complex structures
-    for filename, records in (("all_sgrna.dbn", batch_sgrna),
-                              ("all_complex.dbn", batch_complex)):
+    # Combine individual structures into one file for each structure type
+    for filename, records in (
+        ("all_sgrna.dbn", batch_sgrna),
+        ("all_complex.dbn", batch_complex)
+    ):
         with open(STRUCTURES / filename, "w") as handle:
             for name, sequence, structure in records:
                 handle.write(f">{name}\n{sequence}\n{structure}\n")
 
+    # Report the total number of structures exported by type
     print(f"[dbn] {written} structures to {STRUCTURES.name}/ "
           f"({len(batch_sgrna)} sgRNA, {len(batch_complex)} complexes)")
 
@@ -97,13 +114,14 @@ def export_structures(d):
 def export_subopt(d):
     """Export the suboptimal ensemble, one file per structure.
 
-    bpRNA annotates one structure per file, so the low-energy ensemble
-    is written as a folder per guide with a numbered file per structure,
-    rank 00 being the MFE. The point is the pattern across the set: a
-    spacer that sits in a hairpin loop in 18 of 20 structures says
-    something a single fold cannot. The whole ensemble is also written
-    as one combined file per guide, placed beside that folder rather
-    than inside it so the per-rank glob is unaffected.
+    bpRNA annotates one structure per file, so each guide's low-energy
+    ensemble is exported to a separate folder with one numbered file
+    per structure (rank 00 is the MFE). Annotating multiple structures
+    helps reveal recurring structural patterns that may not be apparent
+    from a single fold.
+
+    The complete ensemble is also written to a combined file beside
+    the folder, keeping it separate from the per-structure files.
     """
 
     root = STRUCTURES / "subopt"
@@ -122,43 +140,55 @@ def export_subopt(d):
         sgrna = full_sgrna(guide)
         records = []
 
-        # One file per structure, with the same records kept back for the combined file
+        # Export each structure separately and retain its record for the combined file
         for rank, (structure, energy) in enumerate(subopt_structures(guide)):
-            # The energy rides in the name, so the file keeps bpRNA's three lines
+
+            # Include the structure's energy in its name without adding a fourth DBN line
             name = f"{stem}_r{rank:02d}_{energy:.2f}"
-            if write_dbn(folder / f"r{rank:02d}.dbn", name, sgrna, structure):
+
+            if write_dbn(
+                folder / f"r{rank:02d}.dbn",
+                name,
+                sgrna,
+                structure
+            ):
                 records.append((name, sgrna, structure))
                 written += 1
 
-        # The whole ensemble in one file, beside the folder rather than inside it,
-        # so the per-rank glob that annotate.py runs still sees ranks alone
+        # Write the complete ensemble beside the folder so it is excluded
+        # from the per-structure file glob used by annotate.py
         if records:
             with open(root / f"{stem}_all.dbn", "w") as handle:
                 for name, sequence, structure in records:
                     handle.write(f">{name}\n{sequence}\n{structure}\n")
+
             combined += 1
 
-    print(f"[dbn] {written} suboptimal structures to {STRUCTURES.name}/subopt/ "
-          f"({combined} combined files)")
+    # Report the number of individual structures and combined ensemble files exported
+    print(
+        f"[dbn] {written} suboptimal structures to "
+        f"{STRUCTURES.name}/subopt/ ({combined} combined files)"
+    )
 
     return written
 
 
 '''------------------------------------------------------------
-Entry point
+Entry Point
 ------------------------------------------------------------'''
 
 
 def main():
-    """Entry point."""
-
-    # Load the guide table the rest of the pipeline wrote
+    """Export guide, complex, and suboptimal RNA structures."""
+    
+    # Load the guide table generated by the preceding pipeline steps
     path = DERIVED / "guides_full.csv"
     d = pd.read_csv(path)
+
     print(f"[export] {len(d)} guides from {path.name}")
 
-    # Export guide/complex structures and suboptimal ensembles
-    # (individual structures plus a combined rALL.dbn per guide)
+    # Export individual guide and complex structures, followed by
+    # the suboptimal ensemble (individual and combined files)
     export_structures(d)
     export_subopt(d)
 

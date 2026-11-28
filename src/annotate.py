@@ -1,11 +1,11 @@
 """============================================================
-bpRNA annotation of the suboptimal ensemble
+bpRNA Annotation of the Suboptimal Structures
 ------------------------------------------------------------
-What  : Runs bpRNA over every structure written by export.py and
-        reads back what each spacer base sits in: a stem, a
-        hairpin loop, an internal loop, a bulge, a multiloop, or
-        an exterior region. The point is the pattern across a
-        guide's ensemble, not any single fold.
+What  : Runs bpRNA over every structure written by export.py 
+        and reads back what each spacer base sits in: a stem, 
+        a hairpin loop, an internal loop, a bulge, a multiloop, 
+        or an exterior region. The point is the pattern across 
+        a guide's ensemble, not any single fold.
 Input : data/derived/structures/subopt/<variant>_<guide>/*.dbn
 Output: an .st file beside each .dbn, plus two tables in
         data/derived/analysis/
@@ -30,15 +30,18 @@ from collections import Counter
 import pandas as pd
 from .config import DERIVED, SPACER_LEN
 
+# A Linux path, not a Windows one: bpRNA is accessed through WSL when running on Windows
 BPRNA_DIR = os.environ.get("BPRNA_DIR", "~/bpRNA")
 
+# True when the project's Python environment is running on Windows
 ON_WINDOWS = platform.system() == "Windows"
 
+# Output directories for suboptimal structures and analysis tables
 STRUCTURES = DERIVED / "structures" / "subopt"
 TABLES = DERIVED / "analysis"
 
-# The PAM-proximal end, which is where WU-CRISPR found accessibility mattered
-# Position 20 is PAM-proximal under this project's convention, see config.py
+# Last three spacer positions, corresponding to the PAM-proximal end
+# (position 20 is PAM-proximal under this project's convention (see config.py))
 PAM_PROXIMAL = slice(SPACER_LEN - 3, SPACER_LEN)
 
 
@@ -50,34 +53,48 @@ Running bpRNA
 def run_bprna(folder, filename):
     """Run bpRNA on one file.
 
-    Returns the sequence, the dot-bracket, and the per-base
-    annotation string, or None when bpRNA produced nothing.
+    Returns the sequence, dot-bracket structure, and per-base annotation,
+    or None if bpRNA fails to produce a valid output file.
     """
 
     command = ["perl", f"{BPRNA_DIR}/bpRNA.pl", filename]
 
     if ON_WINDOWS:
-        # The script is in WSL, so hand the whole command line to a shell there
+        # Convert the output folder to a WSL-compatible path
         wsl_folder = subprocess.run(["wsl", "wslpath", "-a", str(folder)],
                                     capture_output=True, text=True).stdout.strip()
+
+        # Run bpRNA through WSL, changing to the output folder first
         command = ["wsl", "bash", "-lc", f"cd {wsl_folder} && {' '.join(command)}"]
         working_dir = None
     else:
+        # Run bpRNA directly from the output folder
         working_dir = str(folder)
 
+    # Run bpRNA and capture its output
     subprocess.run(command, cwd=working_dir, capture_output=True, text=True)
 
-    # The .st file should now be present next to the .dbn file
+    # Check whether bpRNA generated the expected .st output file
     st = (folder / filename).with_suffix(".st")
     if not st.exists():
         return None
 
-    # Three body lines in a fixed order: sequence, structure, annotation
-    body = [line for line in st.read_text().splitlines() if line and not line.startswith("#")]
+    # Read the output file and remove blank lines and comments.
+    lines = st.read_text().splitlines()
+    body = []
+    for line in lines:
+        if line and not line.startswith("#"):
+            body.append(line)
+
+    # Extract the sequence, structure, and per-base annotation.
     if len(body) < 3:
         return None
 
-    return body[0], body[1], body[2]
+    sequence = body[0]
+    structure = body[1]
+    annotation = body[2]
+
+    return sequence, structure, annotation
 
 
 def annotate_all() -> pd.DataFrame:
@@ -89,7 +106,7 @@ def annotate_all() -> pd.DataFrame:
 
     for folder in folders:
 
-        # Split on the last underscore: a variant name can contain one
+        # Separate the variant name and guide sequence using the last underscore
         variant, guide = folder.name.rsplit("_", 1)
 
         for dbn in sorted(folder.glob("*.dbn")):
@@ -98,17 +115,20 @@ def annotate_all() -> pd.DataFrame:
                 print(f"[bprna]   no output for {folder.name}/{dbn.name}")
                 continue
             sequence, structure, annotation = result
+
+            # Skip structures if the annotation length does not match the sequence
             if len(annotation) != len(sequence):
                 print(f"[bprna]   length mismatch in {dbn.name}, skipped")
                 continue
 
+            # Extract the annotation corresponding to the 20-nt spacer
             spacer = annotation[:SPACER_LEN]
 
             row = {"Variant": variant, "Guide": guide, "rank": int(dbn.stem[1:]),
                    "spacer_context": spacer,
                    "pam_proximal": annotation[PAM_PROXIMAL]}
 
-            # Count each structural element in the spacer and store as a fraction
+            # Calculate the fraction of spacer positions assigned to each structural element
             for letter, n in Counter(spacer).items():
                 row[f"frac_{letter}"] = n / SPACER_LEN
             rows.append(row)
@@ -117,56 +137,71 @@ def annotate_all() -> pd.DataFrame:
 
 
 '''------------------------------------------------------------
-Per-guide summary
+Per-Guide Summary
 ------------------------------------------------------------'''
 
 
 def summarise(per_structure: pd.DataFrame) -> pd.DataFrame:
     """Summarise each guide across its ensemble.
 
-    The per-guide answer to what the spacer is doing: the average
-    share of the spacer in each element, and how often the
-    PAM-proximal end is unpaired rather than in a stem.
+    Reports the average fraction of spacer positions assigned to each
+    structural element, and how often the PAM-proximal end is not part 
+    of a stem.
     """
 
+    # Identify columns containing the fraction of spacer positions in each element
     frac_cols = [c for c in per_structure.columns if c.startswith("frac_")]
 
-    summary = (per_structure.groupby(["Variant", "Guide"])[frac_cols]
-               .mean().round(3).reset_index())
+    # Calculate the mean fraction for each structural element across structures
+    summary = (
+        per_structure.groupby(["Variant", "Guide"])[frac_cols]
+        .mean()
+        .round(3)
+        .reset_index()
+    )
 
-    # Determine when the PAM-proximal end is NOT in a stem (marked by 'S')
-    free_end = (per_structure.assign(open_end=~per_structure.pam_proximal.str.contains("S"))
-                .groupby(["Variant", "Guide"]).open_end.mean().round(3))
+    # Identify structures where the PAM-proximal end is not annotated as a stem ('S')
+    free_end = (
+        per_structure.assign(
+            open_end=~per_structure.pam_proximal.str.contains("S")
+        )
+        .groupby(["Variant", "Guide"]).open_end
+        .mean()
+        .round(3)
+    )
 
-    summary = summary.merge(free_end.rename("pam_end_stem_free").reset_index(),
-                            on=["Variant", "Guide"])
+    # Add the fraction of structures with a stem-free PAM-proximal end to the summary
+    summary = summary.merge(
+        free_end.rename("pam_end_stem_free").reset_index(),
+        on=["Variant", "Guide"]
+    )
 
     return summary
 
 
 '''------------------------------------------------------------
-Entry point
+Entry Point
 ------------------------------------------------------------'''
 
 
 def main():
-    """Entry point."""
-
+    """Annotate exported structures with bpRNA and generate summary tables."""
+    
     TABLES.mkdir(parents=True, exist_ok=True)
 
-    # Nothing to write if bpRNA never ran, so say why rather than leave an empty file
+    # Stop if no structures were successfully annotated
     per_structure = annotate_all()
     if per_structure.empty:
         print("[bprna] nothing annotated; is bpRNA installed and on BPRNA_DIR?")
         return
 
-    # Write the tables beside the other derived output, one row per structure
-    # and one per guide
+    # Save the per-structure annotations and per-guide summary
     per_structure.to_csv(TABLES / "bprna_per_structure.csv", index=False)
 
     summary = summarise(per_structure)
     summary.to_csv(TABLES / "bprna_per_guide.csv", index=False)
-    # Report what was produced, so a run is self-describing
+
+    # Report the number of structures and guides processed, and where the tables were saved
     print(f"[bprna] {len(per_structure)} structures over {len(summary)} guides")
     print(f"[bprna] 2 tables to {TABLES.name}/")
 

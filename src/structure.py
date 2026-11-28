@@ -1,5 +1,5 @@
 """============================================================
-ViennaRNA structure features
+ViennaRNA Structure Features
 ------------------------------------------------------------
 What  : Folds the full sgRNA (spacer + scaffold) and measures
         whether the spacer is free, what is holding it if not,
@@ -15,32 +15,25 @@ from .config import SCAFFOLD, SPACER_LEN, SUBOPT_WINDOW, SUBOPT_KEEP
 
 
 '''------------------------------------------------------------
-Sequence and folding
+Sequence and Folding
 ------------------------------------------------------------'''
 
 
-def full_sgrna(spacer: str, debug: bool = False) -> str:
+def full_sgrna(spacer: str) -> str:
     """Sequence builder.
 
     Builds the molecule everything else works on. Takes the 20-nt guide,
     converts it to RNA, and glues the 76-nt scaffold on the end.
     """
 
+    # Convert the spacer to RNA and append the scaffold to form the full sgRNA
     spacer_rna = spacer.upper().replace("T", "U")
     sgrna = spacer_rna + SCAFFOLD
-
-    # Debugger
-    if debug:
-        print(f"[full_sgrna] input: {spacer}")
-        print(f"[full_sgrna] spacer_RNA: {spacer_rna}")
-        print(f"[full_sgrna] scaffold: {SCAFFOLD}")
-        print(f"[full_sgrna] sgrna: {sgrna}")
-        print(f"[full_sgrna] length: {len(sgrna)}  (expect {SPACER_LEN + len(SCAFFOLD)})")
 
     return sgrna
 
 
-def fold_sgrna(spacer: str, debug: bool = False) -> dict:
+def fold_sgrna(spacer: str) -> dict:
     """MFE and folded structure.
 
     Folds the sgRNA and returns the single lowest-energy structure,
@@ -51,28 +44,21 @@ def fold_sgrna(spacer: str, debug: bool = False) -> dict:
     """
 
     seq = full_sgrna(spacer)
+    
+    # .fold_compount() initializes the sequence for folding and thermodynamic calculations
     fc = RNA.fold_compound(seq)
     # .mfe() returns two things: structure in dot-bracket notation and MFE
     structure, mfe = fc.mfe()
-
-    # Debugger
-    if debug:
-        print(f"[fold] len(seq): {len(seq)}  len(structure): {len(structure)}  (must match)")
-        print(f"[fold] MFE: {mfe:.2f} kcal/mol")
-        print(f"[fold] pairs: {structure.count('(')}")
-        print(f"[fold] seq: {seq}")
-        print(f"[fold] structure: {structure}")
-        print(f"[fold] spacer: {structure[:SPACER_LEN]}  ({structure[:SPACER_LEN].count('.')}/{SPACER_LEN} unpaired)")
 
     return {"structure": structure, "mfe": float(mfe)}
 
 
 '''------------------------------------------------------------
-Ensemble measures
+Ensemble Measures
 ------------------------------------------------------------'''
 
 
-def spacer_accessibility(spacer: str, debug: bool = False) -> float:
+def spacer_accessibility(spacer: str) -> float:
     """Spacer accessibility (mean prob that each spacer base is unpaired).
 
     Asks how often each spacer base is free, averaged over every structure
@@ -85,11 +71,13 @@ def spacer_accessibility(spacer: str, debug: bool = False) -> float:
 
     fc = RNA.fold_compound(seq)
     _, mfe = fc.mfe()
-    fc.exp_params_rescale(mfe)
 
-    # Compute the partition function: consider all possible allowed structures
-    # but don't treat every structure equally (use Boltzmann weighting: w=e^(-dG/RT))
+    # Adjust partition-function scaling using the MFE to improve numerical stability
+    fc.exp_params_rescale(mfe)
+    # Calculate the partition function over all allowed structures, but don't treat them equally
+    # (use Boltzmann weighting); .pf() returns the ensemble free energy, not one structure's energy
     fc.pf()
+    # Calculate base-pairing probabilities across the Boltzmann-weighted structural ensemble
     bpp = fc.bpp()
 
     # bpp[i][j] is the probability that base i is paired with base j, across all possible secondary structures
@@ -100,22 +88,13 @@ def spacer_accessibility(spacer: str, debug: bool = False) -> float:
         paired += sum(bpp[j][i] for j in range(1, i))           # paired with bases before i
         unpaired.append(1.0 - paired)                           # probability that base i is unpaired
 
+    # Calculate the mean accessibility of the spacer region by averaging the unpaired probabilities of its bases
     mean_accessibility = sum(unpaired[:SPACER_LEN]) / SPACER_LEN
-
-    # Debugger
-    if debug:
-        print(f"[acc] n: {n}")
-        print(f"[acc] MFE: {mfe:.2f} kcal/mol")
-        print(f"[acc] unpaired range: min {min(unpaired):.4f}  max {max(unpaired):.4f}")
-
-        print(f"[acc] per-base unpaired probability (spacer):")
-        for pos in range(SPACER_LEN):
-            print(f"[acc] pos {pos+1}: {unpaired[pos]:.4f}")
 
     return mean_accessibility
 
 
-def pairing_partners(spacer: str, debug: bool = False) -> dict:
+def pairing_partners(spacer: str) -> dict:
     """Pairing partners (who is holding the spacer).
 
     Same calculation as above, but splits the pairing by partner instead of
@@ -131,9 +110,6 @@ def pairing_partners(spacer: str, debug: bool = False) -> dict:
     fc = RNA.fold_compound(seq)
     _, mfe = fc.mfe()
     fc.exp_params_rescale(mfe)
-
-    # Compute the partition function: consider all possible allowed structures
-    # but don't treat every structure equally (use Boltzmann weighting: w=e^(-dG/RT))
     fc.pf()
     bpp = fc.bpp()
 
@@ -141,7 +117,7 @@ def pairing_partners(spacer: str, debug: bool = False) -> dict:
     to_spacer = 0.0
     to_scaffold = 0.0
 
-    # Only the spacer is of interest, so stop at SPACER_LEN
+    # Examine pairing probabilities for spacer nucleotides only
     for i in range(1, SPACER_LEN + 1):
         for j in range(1, n + 1):
             if i == j:
@@ -157,22 +133,14 @@ def pairing_partners(spacer: str, debug: bool = False) -> dict:
             else:
                 to_scaffold += p
 
-    # Divide by length so both are per-base, directly comparable to spacer_unpaired
+    # Fraction of spacer nucleotides paired to the spacer or scaffold
     result = {"paired_to_spacer": to_spacer / SPACER_LEN,
               "paired_to_scaffold": to_scaffold / SPACER_LEN}
-
-    # Debugger
-    if debug:
-        # The three should sum to 1 per base
-        print(f"[acc] paired to scaffold: {result['paired_to_scaffold']:.4f}")
-        print(f"[acc] paired to spacer: {result['paired_to_spacer']:.4f}")
-        print(f"[acc] unpaired (balance): "
-              f"{1 - result['paired_to_spacer'] - result['paired_to_scaffold']:.4f}")
 
     return result
 
 
-def opening_energy(spacer: str, debug: bool = False) -> float:
+def opening_energy(spacer: str) -> float:
     """Opening energy (what it costs to free the spacer).
 
     Folds the molecule twice, once normally and once with the spacer forbidden
@@ -190,7 +158,6 @@ def opening_energy(spacer: str, debug: bool = False) -> float:
     fc = RNA.fold_compound(seq)
     _, mfe = fc.mfe()
     fc.exp_params_rescale(mfe)
-    # pf() returns the ensemble free energy, not one structure's energy
     _, g_free = fc.pf()
 
     # Fold 2: force the spacer to remain unpaired
@@ -206,32 +173,91 @@ def opening_energy(spacer: str, debug: bool = False) -> float:
     # since taking structures away can only raise the free energy
     dg_open = g_constrained - g_free
 
-    # Debugger
-    if debug:
-        print(f"[acc] ensemble free energy: {g_free:.2f} kcal/mol")
-        print(f"[acc] with spacer forced open: {g_constrained:.2f} kcal/mol")
-        print(f"[acc] cost to open the spacer: {dg_open:.2f} kcal/mol")
-
     return float(dg_open)
 
 
 '''------------------------------------------------------------
-The suboptimal ensemble
+Suboptimal Structures
 ------------------------------------------------------------'''
 
 
-def core_fold(spacer: str, core: str, debug: bool = False) -> dict:
+def subopt_structures(spacer: str) -> list:
+    """The suboptimal structures themselves.
+
+    subopt_spread measures the ensemble and returns numbers. 
+    This returns the structures, for writing out and annotating. 
+    Same window and same count, so the two describe the same set.
+    """
+
+    seq = full_sgrna(spacer)
+
+    fc = RNA.fold_compound(seq)
+
+    # .subopt() takes the energy window in 0.01kcal/mol increments, so 5kcal/mol is 500
+    solutions = fc.subopt(int(SUBOPT_WINDOW * 100))
+    # Sort by free energy and keep the SUBOPT_KEEP lowest-energy structures.
+    solutions = sorted(solutions, key=lambda s: s.energy)[:SUBOPT_KEEP]
+
+    # Store each structure and its energy in a list, ordered from lowest to highest energy
+    results = []
+    for s in solutions:
+        structure = s.structure
+        energy = float(s.energy)
+        results.append((structure, energy))
+
+    return results
+
+
+def subopt_spread(spacer: str) -> dict:
+    """Suboptimal spread (how much the chosen structure matters).
+
+    Generates the lowest-energy structures within a few kcal/mol of
+    the MFE and checks how much accessibility varies between them. Returns
+    what the MFE structure alone would have said, how wide the range is,
+    and how often some other structure leaves the spacer freer.
+    The point is that a single structure is not representative.
+    """
+
+    seq = full_sgrna(spacer)
+
+    fc = RNA.fold_compound(seq)
+
+    solutions = fc.subopt(int(SUBOPT_WINDOW * 100))
+    solutions = sorted(solutions, key=lambda s: s.energy)[:SUBOPT_KEEP]
+
+    # Store spacer accessibility (fraction of spacer nucleotides unpaired) for each structure
+    # (binary paired/unpaired status, not ensemble pairing probabilities)
+    accs = []
+    for s in solutions:
+        spacer = s.structure[:SPACER_LEN]
+        unpaired = spacer.count(".")
+        accessibility = unpaired / SPACER_LEN
+        accs.append(accessibility)
+
+    # Suboptimal list is energy-sorted; the first entry is the MFE structure
+    mfe_acc = accs[0]
+
+    # Summarize spacer accessibility across the suboptimal structures
+    result = {"acc_mfe_structure": mfe_acc,                                         # accessibility in the MFE structure
+              "acc_min": min(accs),                                                 # lowest accessibility in the list
+              "acc_max": max(accs),                                                 # highest accessibility in the list
+              "acc_spread": max(accs) - min(accs),                                  # range of accessibility across structures
+              "acc_better_than_mfe": sum(a > mfe_acc for a in accs) / len(accs)}    # fraction of structures with greater accessibility than the MFE
+
+    return result
+
+
+def core_fold(spacer: str, core: str) -> dict:
     """Fold with a core held in place.
 
-    Folds the sgRNA with the base pairs of core enforced, so every
-    structure in the ensemble contains them. This is what makes a
-    ViennaRNA number comparable with a conditional partition function
-    computed on the same core, since the two then describe the same
-    restricted set of structures. Returns the best structure under that
-    constraint as well as its energy, so the two programs can be compared
-    on what they predict and not only on what they score it. Dots are left
-    unconstrained rather than forced unpaired, and an x forces a base to
-    stay unpaired, which is the same notation PRISM uses for its input.
+    Folds the sgRNA with the base pairs of core enforced, so every structure 
+    in the ensemble contains them. This is what makes a ViennaRNA number comparable 
+    with a conditional partition function computed on the same core, since the two 
+    then describe the same restricted set of structures. Returns the best structure 
+    under that constraint as well as its energy, so the two programs can be compared on 
+    what they predict and not only on what they score it. Dots are left unconstrained 
+    rather than forced unpaired, and an x forces a base to stay unpaired, which is 
+    the same notation PRISM uses for its input.
     """
 
     seq = full_sgrna(spacer)
@@ -247,105 +273,34 @@ def core_fold(spacer: str, core: str, debug: bool = False) -> dict:
     # is left free and an x is forbidden from pairing, the notation PRISM also uses
     fc.hc_add_from_db(core, RNA.CONSTRAINT_DB_DEFAULT | RNA.CONSTRAINT_DB_ENFORCE_BP)
 
-    # Rescaled against the MFE first, exactly as the unconstrained folds are, so that
-    # the two ensemble free energies are reached the same way and stay comparable
     structure, mfe = fc.mfe()
     fc.exp_params_rescale(mfe)
-    # pf() returns the ensemble free energy, not one structure's energy
     _, g_core = fc.pf()
-
-    # Debugger
-    if debug:
-        print(f"[core] pairs held in place: {core.count('(')}")
-        print(f"[core] ensemble free energy: {g_core:.4f} kcal/mol")
 
     return {"structure": structure, "mfe": mfe, "ensemble": g_core}
 
 
-def subopt_spread(spacer: str, debug: bool = False) -> dict:
-    """Suboptimal spread (how much the chosen structure matters).
-
-    Generates the lowest-energy structures within a few kcal/mol of
-    the MFE and checks how much accessibility varies between them. Returns
-    what the MFE structure alone would have said, how wide the range is,
-    and how often some other structure leaves the spacer freer.
-    The point is that a single structure is not representative.
-    """
-
-    seq = full_sgrna(spacer)
-    fc = RNA.fold_compound(seq)
-
-    # subopt takes its window in dacal/mol, so 5 kcal/mol is 500
-    solutions = fc.subopt(int(SUBOPT_WINDOW * 100))
-    # Keep only the lowest-energy ones, since subopt can return hundreds
-    solutions = sorted(solutions, key=lambda s: s.energy)[:SUBOPT_KEEP]
-
-    # Fraction of the spacer left unpaired in each structure
-    # (a yes/no per base, NOT the ensemble probability that spacer_accessibility() returns)
-    accs = [s.structure[:SPACER_LEN].count(".") / SPACER_LEN for s in solutions]
-
-    # The list is energy-sorted, so the first entry is the MFE structure
-    mfe_acc = accs[0]
-
-    # What relying on the MFE structure alone would have told us
-    result = {"acc_mfe_structure": mfe_acc,
-              # The ends of the range, not just its width. Where the range sits
-              # cannot be recovered from the width alone, since the MFE is not
-              # centred in it
-              "acc_min": min(accs),
-              "acc_max": max(accs),
-              # Distance between the freest and the most buried structure
-              "acc_spread": max(accs) - min(accs),
-              # Share of the ensemble that leaves the spacer freer than the MFE does
-              "acc_better_than_mfe": sum(a > mfe_acc for a in accs) / len(accs)}
-
-    # Debugger
-    if debug:
-        print(f"[acc] {len(solutions)} structures within {SUBOPT_WINDOW} kcal/mol")
-        print(f"[acc] accessibility in the MFE structure: {mfe_acc:.3f}")
-        print(f"[acc] range across the ensemble: {min(accs):.3f} to {max(accs):.3f}")
-        print(f"[acc] fraction MORE accessible than the MFE one: "
-              f"{result['acc_better_than_mfe']:.2f}")
-
-    return result
-
-
-def subopt_structures(spacer: str) -> list:
-    """The suboptimal structures themselves.
-
-    subopt_spread measures the ensemble and returns numbers. This
-    returns the structures, for writing out and annotating. Same
-    window and same count, so the two describe the same set.
-    """
-
-    seq = full_sgrna(spacer)
-    solutions = RNA.fold_compound(seq).subopt(int(SUBOPT_WINDOW * 100))
-    solutions = sorted(solutions, key=lambda s: s.energy)[:SUBOPT_KEEP]
-
-    # Rank 0 is the MFE, since the list is energy-sorted
-    return [(s.structure, float(s.energy)) for s in solutions]
-
-
 '''------------------------------------------------------------
-Table assembly
+Table Assembly
 ------------------------------------------------------------'''
 
 
 def add_structure(guides: pd.DataFrame) -> pd.DataFrame:
-    """Add ViennaRNA structure features to a guide table.
+    """Add ViennaRNA structural features to a guide table.
 
-    Runs every function above once per unique guide and attaches nine columns.
-    Folds unique guides only, since the sgRNA is the same molecule whichever
-    allele it is aimed at, then joins the results back.
+    Calculates structural features once per unique guide, then joins 
+    the results back to the original table. Each guide is folded only once
+    because its sgRNA structure is independent of the target allele.
     """
 
+    # Get unique guide sequences, excluding missing values
     unique = guides["Guide"].dropna().unique()
     print(f"[struct] folding {len(unique)} unique guides...")
 
     rows = []
     step = max(1, len(unique) // 20)
 
-    # Written instead of real values when a guide fails to fold, so the column set stays the same for every row
+    # Default values for failed folds, preserving a consistent set of columns
     blank = {"mfe_sgrna": float("nan"), "sgrna_structure": "",                      # MFE and predicted structure
              "spacer_unpaired": float("nan"), "dG_open": float("nan"),              # spacer accessibility and opening energy
              "paired_to_scaffold": float("nan"), "paired_to_spacer": float("nan"),  # pairing information to scaffold and spacer
@@ -353,32 +308,31 @@ def add_structure(guides: pd.DataFrame) -> pd.DataFrame:
              "acc_min": float("nan"), "acc_max": float("nan"),                      # the ends of that range
              "acc_better_than_mfe": float("nan")}                                   # accessibility compared with the MFE structure
 
+    # Calculate MFE structure and associated structural features per unique guide
     for i, guide in enumerate(unique, 1):
         try:
-            # One fold, two values taken from it
             folded = fold_sgrna(guide)
-
             row = {"Guide": guide,
                    "sgrna_structure": folded["structure"],
                    "mfe_sgrna": folded["mfe"],
                    "spacer_unpaired": spacer_accessibility(guide),
                    "dG_open": opening_energy(guide)}
 
+            # Add spacer pairing and suboptimal structure accessibility features
             row.update(pairing_partners(guide))
             row.update(subopt_spread(guide))
-
             rows.append(row)
 
         except Exception as err:
-            # Bad sequence; record it, don't stop the run
+            # Preserve the row with placeholder values if folding fails
             rows.append({"Guide": guide, **blank})
             print(f"[struct]   {guide} failed: {err}")
 
-        # Print progress every n rows
+        # Report progress at regular intervals
         if i % step == 0:
             print(f"[struct]   {i}/{len(unique)}")
 
-    # Join back onto the full table, so repeated guides all get their values
+    # Merge structural features back into the original table by guide sequence
     merged = guides.merge(pd.DataFrame(rows), on="Guide", how="left")
 
     return merged
