@@ -1,4 +1,3 @@
-# ============================================================
 # Allele-specific guide generation
 # ------------------------------------------------------------
 # What  : Generates candidate SpCas9 guides from variant DNA for
@@ -6,7 +5,6 @@
 #         wild-type allele, and ranks by the difference
 # Input : 200-bp wild-type windows, hg19 (inline; see coordinates)
 # Output: data/derived/guide_comparison.csv
-# ============================================================
 
 # # ALLELE-SPECIFIC CRISPR GUIDE ANALYSIS
 # Four variants | UCSC hg19 | SpCas9 NGG
@@ -107,7 +105,7 @@ CCTop <- function(p) {
   score <- -sum(1.2^p)
   # Returns the calculated CCTop score
   return(score)
-# This simplified formula does not include nucleotide-identity or spacing penalties
+  # This simplified formula does not include nucleotide-identity or spacing penalties
 }
 
 # C. CFD SCORE: Doench et al. (2016)
@@ -127,7 +125,7 @@ score <- function(g,t,pam) {
   if(!ngg(pam))
     # Returns missing scores when the target PAM is invalid
     return(c(MIT=NA_real_,CFD=NA_real_,CCTop=NA_real_))
-
+ 
   # Identifies the positions where the guide differs from the DNA target
   p <- mismatch(g,t)
   # Calculates and returns all three scores for the guide-target pair
@@ -151,45 +149,45 @@ out <- list()
 
 # Begins processing each of the four genetic variants
 for(v in names(wt)) {
-
+ 
   # A. CONSTRUCT THE VARIANT DNA
-
+ 
   # Retrieves the wild-type DNA sequence for the current variant
   wt_seq <- wt[[v]]
   # Retrieves the wild-type and variant nucleotide substitutions
   change <- changes[[v]]
   # Identifies the mutation position: 101 for SNPs or 101-102 for APP Swedish
   pos <- 101:(100+nchar(change[1]))
-
+ 
   # Confirms that the wild-type sequence has the expected length and original nucleotide(s)
   stopifnot(nchar(wt_seq)==200+length(pos),
             substr(wt_seq,min(pos),max(pos))==change[1])
-
+ 
   # Copies the wild-type DNA sequence to create the variant DNA
   var_seq <- wt_seq
   # Introduces the mutation by replacing the wild-type nucleotide(s)
   substr(var_seq,min(pos),max(pos)) <- change[2]
-
+ 
   # B. EXAMINE BOTH DNA STRANDS
-
+ 
   # Searches the forward and reverse DNA strands
   for(strand in c("+","-")) {
-
+   
     # Selects wild-type DNA in the appropriate strand orientation
     wt_dna <- if(strand=="+") wt_seq else rc(wt_seq)
     # Selects variant DNA in the same strand orientation
     var_dna <- if(strand=="+") var_seq else rc(var_seq)
     # Adjusts mutation positions when examining the reverse strand
     p <- if(strand=="+") pos else nchar(wt_dna)-rev(pos)+1
-
+   
     # C. IDENTIFY POSSIBLE TARGETS AND PAMs
-
+   
     # Examines consecutive 23-base windows consisting of a 20-base target and three-base PAM
     for(i in seq_len(nchar(var_dna)-22)) {
-
+     
       # Skips windows that do not overlap the mutation
       if(!any(p>=i & p<=i+22)) next
-
+     
       # Extracts the 20-base wild-type DNA target
       wt_target <- substr(wt_dna,i,i+19)
       # Extracts the corresponding 20-base variant DNA target
@@ -198,28 +196,28 @@ for(v in names(wt)) {
       wt_pam <- substr(wt_dna,i+20,i+22)
       # Extracts the corresponding three-base variant PAM
       var_pam <- substr(var_dna,i+20,i+22)
-
+     
       # D. REQUIRE AN NGG PAM IN THE VARIANT
-
+     
       # Rejects windows without a variant NGG PAM; the wild-type PAM may or may not be NGG
       if(!ngg(var_pam)) next
-
+     
       # E. GENERATE THE GUIDE
-
+     
       # Creates the guide sequence from the variant's 20-base target so the guide perfectly matches the variant
       g <- var_target
-
+     
       # F. CALCULATE SCORES AGAINST BOTH ALLELES
-
+     
       # Calculates MIT, CFD, and CCTop scores for the guide against wild-type DNA
       score_wt <- score(g,wt_target,wt_pam)
       # Calculates the same three scores for the guide against variant DNA
       score_var <- score(g,var_target,var_pam)
       # Identifies nucleotide mismatches between the variant-matching guide and wild-type DNA
       mp <- mismatch(g,wt_target)
-
+     
       # G. STORE GUIDE INFORMATION AND RESULTS
-
+     
       # Creates one results-table row for the current accepted guide
       out[[length(out)+1]] <- data.frame(
         # Records the variant identifier, DNA strand, and target-window starting position
@@ -270,26 +268,26 @@ methods <- c("MIT","CFD","CCTop")
 
 # Repeats score-difference calculations and ranking for each method
 for(m in methods) {
-
+ 
   # Creates the name of the current method's score-difference column
   d <- paste0(m,"_Difference")
   # Creates the name of the current method's ranking column
   rk <- paste0(m,"_Rank")
-
+ 
   guides[[d]] <- guides[[paste0(m,"_Var")]] -
     # Calculates variant score minus wild-type score; larger differences indicate greater predicted variant preference
     guides[[paste0(m,"_WT")]]
-
+ 
   # Creates an initially empty integer ranking column
   guides[[rk]] <- NA_integer_
-
+ 
   # Ranks guides separately within each genetic variant
   for(v in unique(guides$Variant)) {
-
+   
     # Selects guides belonging to the current variant that have valid score differences
     ix <- which(guides$Variant==v &
                   !is.na(guides[[d]]))
-
+   
     # Assigns rank 1 to the largest score difference, with tied guides receiving the same minimum rank
     guides[[rk]][ix] <- rank(
       -guides[[d]][ix],ties.method="min"
@@ -319,23 +317,23 @@ agreement <- do.call(rbind,lapply(
   # Separates guides by genetic variant so rankings are compared within each variant
   split(guides,guides$Variant),
   function(x) {
-
+   
     # Creates MIT-CFD, MIT-CCTop, and CFD-CCTop method pairs
     pairs <- combn(methods,2,simplify=FALSE)
-
+   
     sapply(pairs,function(p) {
-
+     
       # Retrieves guide rankings from the first method in the pair
       a <- x[[paste0(p[1],"_Rank")]]
       # Retrieves guide rankings from the second method in the pair
       b <- x[[paste0(p[2],"_Rank")]]
       # Keeps only guides with available rankings from both methods
       ok <- complete.cases(a,b)
-
+     
       # Returns NA when too few valid or distinct rankings exist for correlation
       if(sum(ok)<3 || length(unique(a[ok]))<2 ||
          length(unique(b[ok]))<2) return(NA_real_)
-
+     
       # Calculates Spearman correlation to measure agreement between the two ranking methods
       cor(a[ok],b[ok],method="spearman")
     })
@@ -378,11 +376,11 @@ cat("\nTOP GUIDES UNDER EACH METHOD:\n")
 for(m in methods) {
   # Prints the current scoring method's name
   cat("\n",m,"\n")
-
+ 
   ix <- !is.na(guides[[paste0(m,"_Rank")]]) &
     # Identifies all guides ranked first under the current method
     guides[[paste0(m,"_Rank")]]==1
-
+ 
   # Displays the top guides and their variant-minus-wild-type score differences
   print(guides[ix,c("Variant","Guide",
                     paste0(m,"_Difference"))],
@@ -432,3 +430,181 @@ write.csv(guides,
 cat("\nSaved:",file.path(folder,"guide_comparison.csv"),"\n")
 # Opens the output folder in Windows File Explorer
 if(.Platform$OS.type=="windows") shell.exec(normalizePath(folder))
+# ------------------------------------------------------------
+# STEP 11. GENERATE FIGURES
+# ------------------------------------------------------------
+
+if (!requireNamespace("ggplot2", quietly=TRUE)) install.packages("ggplot2")
+library(ggplot2)
+
+# ------------------------------------------------------------
+# FIGURE 8. CANDIDATE GUIDE RANKINGS BY SCORING METHOD
+# ------------------------------------------------------------
+
+# Specifies the order of the four variants
+v <- c("rs2857935", "rs16843804",
+       "rs16843836", "APP_Swedish")
+
+# Organizes guides by variant and CFD rank
+d <- guides[order(match(guides$Variant, v),
+                  guides$CFD_Rank), ]
+
+d$Variant <- factor(d$Variant, levels=v)
+
+# Creates labels containing mismatch positions, nucleotide changes,
+# and ranking disagreement
+d$Label <- paste0(
+  "p", d$Mismatch_Positions, " ",
+  gsub(">", "\u2192", d$Mismatch_Identity, fixed=TRUE),
+  " | D=", d$Rank_Disagreement
+)
+
+# Assigns a unique row number to each candidate guide
+d$Row <- seq_len(nrow(d))
+
+# Prepares plotting data for the three scoring methods
+x <- data.frame(
+  Variant=rep(d$Variant, 3),
+  Row=rep(d$Row, 3),
+  Method=rep(c("MIT","CFD","CCTop"), each=nrow(d)),
+  Rank=c(d$MIT_Rank, d$CFD_Rank, d$CCTop_Rank)
+)
+
+# Specifies the order of scoring methods and guide rows
+x$Method <- factor(x$Method, levels=c("MIT","CFD","CCTop"))
+x$Row <- factor(x$Row, levels=rev(d$Row))
+
+# Creates the candidate guide ranking heatmap
+p <- ggplot(x, aes(Method, Row, fill=Rank)) +
+ 
+  geom_tile(colour="white", linewidth=0.6) +
+ 
+  geom_text(aes(label=Rank, colour=Rank<=3),
+            fontface="bold", size=4, show.legend=FALSE) +
+ 
+  scale_colour_manual(values=c("black","white")) +
+ 
+  scale_fill_gradientn(
+    colours=c("#10265E","#3367A3","#79BBD0","#FFF5C2"),
+    limits=c(1,8), breaks=1:8, name="Rank"
+  ) +
+ 
+  scale_y_discrete(
+    labels=setNames(d$Label,d$Row),
+    drop=TRUE
+  ) +
+ 
+  facet_wrap(~Variant, ncol=1, scales="free_y",
+             strip.position="top") +
+ 
+  labs(
+    title="Candidate guide rankings by scoring method",
+    x=NULL, y=NULL,
+    caption="Rank 1 = greatest predicted allele discrimination"
+  ) +
+ 
+  theme_minimal(base_size=12) +
+ 
+  theme(
+    panel.grid=element_blank(),
+    panel.spacing.y=grid::unit(0.5,"cm"),
+    strip.background=element_blank(),
+    strip.text=element_text(face="bold", size=12, colour="black"),
+    axis.text.y=element_text(size=9, colour="black"),
+    axis.text.x=element_text(size=11, face="bold", colour="black"),
+    axis.ticks=element_blank(),
+    plot.title=element_text(hjust=0.5, face="bold"),
+    plot.caption=element_text(hjust=0.5),
+    plot.background=element_rect(fill="white", colour=NA),
+    legend.position="right"
+  )
+
+# Saves Figure 8 in PNG and PDF formats
+ggsave(file.path(folder, "Guide_Rankings_4_Blocks_Final.png"),
+       p, width=10, height=11, dpi=300, bg="white")
+
+ggsave(file.path(folder, "Guide_Rankings_4_Blocks_Final.pdf"),
+       p, width=10, height=11, bg="white")
+
+cat("Saved in:", folder, "\n")
+
+
+# ------------------------------------------------------------
+# FIGURE 9. SPEARMAN RANK CORRELATION HEATMAP
+# ------------------------------------------------------------
+
+# Checks that the Spearman correlation matrix exists
+stopifnot(exists("agreement"))
+
+# Specifies the order of the four variants
+variants <- c("rs2857935", "rs16843836",
+              "rs16843804", "APP_Swedish")
+
+# Extracts the Spearman correlations calculated in Step 8
+a <- agreement[variants,
+               c("CFD_CCTop", "MIT_CCTop", "MIT_CFD")]
+
+# Converts the correlation matrix into plotting data
+d <- as.data.frame(as.table(a))
+
+names(d) <- c("Variant", "Comparison", "Rho")
+
+# Specifies the order of variants and pairwise method comparisons
+d$Variant <- factor(d$Variant, levels=rev(variants))
+
+d$Comparison <- factor(
+  d$Comparison,
+  levels=c("CFD_CCTop", "MIT_CCTop", "MIT_CFD"),
+  labels=c("CFD / CCTop", "MIT / CCTop", "MIT / CFD")
+)
+
+# Creates the Spearman rank correlation heatmap
+p <- ggplot(d, aes(Comparison, Variant, fill=Rho)) +
+ 
+  geom_tile(color="white", linewidth=0.7) +
+ 
+  geom_text(
+    aes(label=ifelse(is.na(Rho), "NA",
+                     sprintf("%.3f", Rho))),
+    size=4, colour="black"
+  ) +
+ 
+  scale_fill_gradient2(
+    low="#4169C8",
+    mid="white",
+    high="#C91432",
+    midpoint=0,
+    limits=c(-1,1),
+    breaks=c(-1,-0.5,0,0.5,1),
+    na.value="white",
+    name="Spearman rho"
+  ) +
+ 
+  labs(
+    title="Spearman rank correlation between scoring methods",
+    x=NULL, y=NULL
+  ) +
+ 
+  coord_fixed(ratio=0.8) +
+ 
+  theme_minimal(base_size=12) +
+ 
+  theme(
+    panel.grid=element_blank(),
+    axis.text.x=element_text(size=10, colour="black"),
+    axis.text.y=element_text(size=10, colour="black"),
+    axis.ticks=element_blank(),
+    plot.title=element_text(hjust=0.5, face="bold"),
+    plot.background=element_rect(fill="white", colour=NA),
+    panel.background=element_rect(fill="white", colour=NA),
+    legend.position="right"
+  )
+
+# Saves Figure 9 in PNG and PDF formats
+ggsave(file.path(folder, "Spearman_Heatmap_Final.png"),
+       p, width=8, height=5, dpi=300, bg="white")
+
+ggsave(file.path(folder, "Spearman_Heatmap_Final.pdf"),
+       p, width=8, height=5, bg="white")
+
+cat("Spearman heatmap saved in:", folder, "\n")
